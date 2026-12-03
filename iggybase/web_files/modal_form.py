@@ -1,4 +1,5 @@
 from iggybase import g_helper
+from iggybase import utilities as util
 from iggybase.core.field_collection import FieldCollection
 from markupsafe import escape
 import json
@@ -44,7 +45,14 @@ class ModalForm():
         search_table = fc.fields[table_name + "|" + display_name].FK_TableObject.name
 
         search_fc = FieldCollection(None, search_table)
+        # Names taken from search_vals are read and filtered on only when the
+        # role marks that column visible. Credential columns never are.
+        readable = {'name'}
+        for search_fc_field in search_fc.fields.values():
+            if search_fc_field.visible:
+                readable.add(search_fc_field.Field.display_name)
         for row in search_fc.get_search_fields():
+            readable.add(row.Field.display_name)
             if row.Field.display_name not in fields:
                 fields.append(row.Field.display_name)
 
@@ -55,12 +63,16 @@ class ModalForm():
         search_field = fc.fields[table_name + "|" + display_name].Field.foreign_key_display
         if search_field:
             search_field = search_ids[search_field]
-        else:
+        if not search_field or search_field in util.CREDENTIAL_COLUMNS:
             search_field = 'name'
+        readable.add(search_field)
+        readable -= util.CREDENTIAL_COLUMNS
 
         if search_field not in fields:
             fields.append(search_field)
 
+        search_params = {key: value for key, value in search_params.items()
+                         if key in readable}
         if 'by_field' in self.search_vals and search_value != '':
             search_params = {search_field: search_value}
 
@@ -87,7 +99,7 @@ class ModalForm():
             for row in search_results:
                 modal_html += '<tr>'
                 for field in fields:
-                    res = getattr(row, field)
+                    res = getattr(row, field) if field in readable else None
                     if field == search_field:
                         results.append([1, format(res), row.id])
                         modal_html += ('<td><input luid="' + input_id + '"class="search-results" type="button" ' +
