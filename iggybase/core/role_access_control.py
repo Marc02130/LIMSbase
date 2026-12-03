@@ -365,6 +365,16 @@ class RoleAccessControl:
         else:
             return [(res.id, res)] + self.page_form_ancestors(res.parent_id, active)
 
+    def page_form_context_names(self, names, active=1):
+        """The subset of names that are active page form contexts."""
+        if not names:
+            return set()
+        rows = (self.session.query(models.PageFormContext.name)
+                .filter(models.PageFormContext.name.in_(names),
+                        models.PageFormContext.active == active)
+                .all())
+        return {row.name for row in rows}
+
     def page_form_buttons(self, page_form_ids, page_context, table_object_id = None, active=1):
         page_form_buttons = {'top': [], 'bottom': []}
         filters = [
@@ -431,6 +441,34 @@ class RoleAccessControl:
                filter(*filters).first())
 
         return rec
+
+    def field_role(self, table_name, field_name, active=1):
+        """The current role's FieldRole for table_name.field_name, or None."""
+        return (self.session.query(models.FieldRole).
+                join(models.Field, models.Field.id == models.FieldRole.field_id).
+                join(models.TableObject, models.TableObject.id == models.Field.table_object_id).
+                filter(models.FieldRole.role_id == self.role.id,
+                       models.FieldRole.active == active,
+                       models.Field.active == active,
+                       models.TableObject.active == active,
+                       models.TableObject.name == table_name,
+                       models.Field.display_name == field_name).first())
+
+    def visible_field_names(self, table_object_id, active=1):
+        """Column names of this table that the current role's field roles
+        mark visible. A field with no field role for this role is not visible.
+        """
+        rows = (self.session.query(models.Field.display_name)
+                .join(models.FieldRole,
+                      models.FieldRole.field_id == models.Field.id)
+                .filter(
+                    models.Field.table_object_id == table_object_id,
+                    models.Field.active == active,
+                    models.FieldRole.role_id == self.role.id,
+                    models.FieldRole.active == active,
+                    models.FieldRole.visible == True,  # noqa: E712
+                ).all())
+        return {row.display_name for row in rows}
 
     def get_table(self, table, attr='name', active=1):
         filters = [getattr(models.TableObject, attr) == table,

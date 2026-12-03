@@ -22,6 +22,7 @@ from iggybase.web_files.modal_form import ModalForm
 from iggybase.web_files.page_template import PageTemplate
 from . import core
 from .action_allowlist import import_step_routes
+from .instance_data import field_role_allows_write
 from .table_query import html_anchor
 from .table_query_collection import TableQueryCollection
 from .work_item_group import WorkItemGroup
@@ -113,14 +114,44 @@ def summary_download(facility_name, table_name):
     tqc.get_results(allow_links)
     tqc.format_results(add_row_id, allow_links)
     tq = tqc.get_first()
-    csv = excel.make_response_from_array(tq.results, 'csv')
+    rows = [util.spreadsheet_safe_row(row) for row in tq.results]
+    csv = excel.make_response_from_array(rows, 'csv')
     return csv
+
+def _bulk_updates_allowed(updates):
+    """True when the role may write every posted column on existing rows.
+
+    The same field role rule as form saves applies. organization_id may only
+    name one of the caller's organizations.
+    """
+    if not isinstance(updates, dict):
+        return False
+    rac = g_helper.get_role_access_control()
+    oac = g_helper.get_org_access_control()
+    for tbl, col_updates in updates.items():
+        if not isinstance(col_updates, dict):
+            return False
+        for col, val in col_updates.items():
+            if col in ('id', 'name', 'date_created', 'last_modified'):
+                return False
+            if not field_role_allows_write(rac.field_role(tbl, col), False):
+                return False
+            if col == 'organization_id':
+                try:
+                    if int(val) not in oac.org_ids:
+                        return False
+                except (TypeError, ValueError):
+                    return False
+    return True
+
 
 @core.route('/update_table_rows/<table_name>', methods=['GET', 'POST'])
 @login_required
 def update_table_rows(facility_name, table_name):
     # TODO: protect this by checking the rows ageninst org_ids
     updates = request.json['updates']
+    if not _bulk_updates_allowed(updates):
+        return json.dumps({'updated': []}), 403
     message_fields = request.json['message_fields']
     criteria = {}
     tables = {}
@@ -166,12 +197,18 @@ def get_row(facility_name, table_name):
     fields = request.json['fields']
     # A direct 404 skips the metadata error page, which 500s when that
     # page's rows are missing.
-    if g_helper.get_role_access_control().has_access(
-            'TableObject', {'name': table_name}) is None:
+    rac = g_helper.get_role_access_control()
+    access = rac.has_access('TableObject', {'name': table_name})
+    if access is None:
         return json.dumps({}), 404
+    visible = rac.visible_field_names(access.TableObject.id)
+    # Matching on a column the role cannot see would confirm guessed values.
+    if any(key not in visible or key in util.CREDENTIAL_COLUMNS
+           for key in criteria):
+        return json.dumps({})
     oac = g_helper.get_org_access_control()
     row = oac.get_row(table_name, criteria, org_ids=oac.org_ids)
-    return json.dumps(util.column_values(row, fields))
+    return json.dumps(util.column_values(row, fields, visible))
 
 
 @core.route('/search', methods=['GET', 'POST'])
@@ -393,7 +430,9 @@ def cache(facility_name):
         if 'get_value' in request.form and request.form['get_value']:
             if form.data['key']:
                 value = current_app.cache.get(form.data['key'])
-                if hasattr(value, 'data'):
+                if isinstance(value, dict) and 'data' in value:
+                    value = value['data']
+                elif hasattr(value, 'data'):
                     value = value.data
         elif 'get_version' in request.form and request.form['get_version']:
             if form.data['refresh_obj']:
@@ -512,10 +551,18 @@ def build_summary_ajax(table_name, criteria = {}):
     print('oac: ' + str(current - start))
     ret = None
     filters = util.get_filters()
+    # the query below reads oac.org_ids, so the cached rows are only valid for
+    # a caller with exactly this user id and org list
+    scope = {
+        'user_id': g.user.id,
+        'org_ids': current_app.cache.org_scope(oac.org_ids)
+    }
     key = current_app.cache.make_key(
         route,
         g.rac.role.id,
         oac.current_org_id,
+        scope['user_id'],
+        scope['org_ids'],
         table_name
     )
     # criteria can be attached to the summary from DB
@@ -525,7 +572,9 @@ def build_summary_ajax(table_name, criteria = {}):
     print(filters)
     if (not criteria and not filters):
         print('checking cache: ' + key)
-        ret = current_app.cache.get(key)
+        cached = current_app.cache.get(key)
+        if (isinstance(cached, dict) and cached.get('scope') == scope):
+            ret = cached.get('data')
     if not ret:
         print('cache miss')
         tqc = TableQueryCollection(table_name, criteria)
@@ -547,7 +596,8 @@ def build_summary_ajax(table_name, criteria = {}):
         if (('clear_cache' in filters and len(filters) ==1) or
         (not criteria and not filters)):
             print('caching: ' + key)
-            current_app.cache.set(key, ret, (24 * 60 * 60), [table_name])
+            current_app.cache.set(key, {'scope': scope, 'data': ret},
+                    (24 * 60 * 60), [table_name])
     else:
         print('cache hit: ' + key)
     return ret

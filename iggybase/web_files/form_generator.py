@@ -71,14 +71,7 @@ class FormGenerator(PageTemplate):
         kwargs['validators'] = validators
         kwargs['iggybase_class'] = field_class
 
-        if ((instance.field_roles[field_name].permission_id == constants.DEFAULTED and \
-                         instance.instance_name != 'new') or
-                (instance.field_roles[field_name].permission_id == constants.IMMUTABLE and \
-                             instance.instance_name == 'new') or
-                (instance.field_roles[field_name].permission_id == constants.READ_WRITE)):
-            kwargs['readonly'] = False
-        else:
-            kwargs['readonly'] = True
+        kwargs['readonly'] = not instance.can_write(field_name)
 
         if instance.columns[field_name].select_list_id is not None:
             choices = self.organization_access_control.get_select_list(instance.columns[field_name].select_list_id)
