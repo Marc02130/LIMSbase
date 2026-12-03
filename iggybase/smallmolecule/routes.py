@@ -2,19 +2,38 @@ import os
 from flask_security import login_required, current_user
 from flask import abort, request, send_from_directory
 from werkzeug.exceptions import NotFound
-from iggybase.web_files.decorators import max_body_size, templated
+from iggybase.web_files.decorators import templated
 from iggybase import core
 from iggybase import g_helper
 from iggybase.web_files.page_template import PageTemplate
 from collections import OrderedDict
 from .forms import LipidAnalysisForm
-from .lipid_analysis import (LipidAnalysis, LipidTableTooLarge, ZIP_FILE,
-        check_upload_rows, new_run, run_path, remove_shared_run_files)
+from .lipid_analysis import (LipidAnalysis, LipidAnalysisTooLarge, ZIP_FILE,
+        new_run, run_path, remove_shared_run_files)
 from . import smallmolecule
+from config import Config
 
 MODULE_NAME = 'smallmolecule'
 
 smallmolecule.record_once(lambda state: remove_shared_run_files())
+
+
+def _upload_size(upload):
+    stream = upload.stream
+    stream.seek(0, os.SEEK_END)
+    size = stream.tell()
+    stream.seek(0)
+    return size
+
+
+def _discard_run(saved, run_dir):
+    for path in saved:
+        if os.path.exists(path):
+            os.remove(path)
+    try:
+        os.rmdir(run_dir)
+    except OSError:
+        pass
 
 @smallmolecule.route('/')
 @templated()
@@ -56,7 +75,6 @@ def qc(facility_name):
     return core.routes.build_summary('qc', 'choose_action_summary', context)
 
 @smallmolecule.route('/lipid_analysis/', methods=['GET', 'POST'])
-@max_body_size('LIPID_MAX_UPLOAD_BYTES')
 @login_required
 @templated()
 def lipid_analysis(facility_name):
@@ -65,17 +83,16 @@ def lipid_analysis(facility_name):
     run_id = None
     debug = 'debug' in request.args
     if form.validate_on_submit():
-        # Count rows before creating the run directory. An over-limit upload
-        # is refused with 413 and no destination file is opened.
+        # Measure every upload before creating the run directory. An over-limit
+        # file is refused with 413 and nothing is written.
         file1 = request.files[form.file1.name]
         file2 = request.files.get(form.file2.name)
         uploads = [file1]
         if file2 and file2.filename:
             uploads.append(file2)
-        try:
-            check_upload_rows(uploads)
-        except LipidTableTooLarge:
-            abort(413)
+        for upload in uploads:
+            if _upload_size(upload) > Config.LIPID_MAX_UPLOAD_BYTES:
+                abort(413)
 
         run_id, run_dir = new_run(current_user.id)
         file1_path = os.path.join(run_dir, 'file1.txt')
@@ -89,26 +106,20 @@ def lipid_analysis(facility_name):
 
         try:
             la = LipidAnalysis([file1_path, file2_path], run_dir)
-        except LipidTableTooLarge:
-            for path in saved:
-                if os.path.exists(path):
-                    os.remove(path)
-            try:
-                os.rmdir(run_dir)
-            except OSError:
-                pass
+            la.filter_rows(form.data['retention_time_filter'],
+                    form.data['group_pq_filter'],
+                    form.data['group_sn_filter'],
+                    form.data['group_area_filter'],
+                    form.data['group_height_filter']
+            )
+            la.subtract_blank(form.data['blank'], form.data['mult_factor'])
+            la.remove_columns(form.data['remove_cols'])
+            la.normalize(form.data)
+            subclass_stats, class_stats = la.calc_class_stats(form.data['class_stats'])
+            la.write_results()
+        except LipidAnalysisTooLarge:
+            _discard_run(saved, run_dir)
             abort(413)
-        la.filter_rows(form.data['retention_time_filter'],
-                form.data['group_pq_filter'],
-                form.data['group_sn_filter'],
-                form.data['group_area_filter'],
-                form.data['group_height_filter']
-        )
-        la.subtract_blank(form.data['blank'], form.data['mult_factor'])
-        la.remove_columns(form.data['remove_cols'])
-        la.normalize(form.data)
-        subclass_stats, class_stats = la.calc_class_stats(form.data['class_stats'])
-        la.write_results()
 
     context = {'params': {}}
     if debug:

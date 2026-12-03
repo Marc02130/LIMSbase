@@ -1,5 +1,4 @@
 import csv
-import io
 import os
 import re
 import secrets
@@ -64,44 +63,12 @@ def run_path(user_id, run_id):
 
 
 
-class LipidTableTooLarge(ValueError):
+class LipidAnalysisTooLarge(Exception):
     pass
 
 
 def _skip_line(ln):
     return ln.startswith('#') or ln.startswith('\t') or ln.startswith('\n')
-
-
-def _too_many_rows():
-    return LipidTableTooLarge('Lipid tables are limited to %d data rows'
-            % Config.LIPID_MAX_DATA_ROWS)
-
-
-def check_upload_rows(uploads):
-    """Raise LipidTableTooLarge if the uploads hold more data rows than allowed.
-
-    Lines are split and classified as get_rows_from_files does, and none are
-    kept. Each upload's stream is left at its start so it can still be saved.
-    """
-    data_rows = 0
-    for upload in uploads:
-        stream = upload.stream
-        stream.seek(0)
-        text = io.TextIOWrapper(stream, errors='replace', newline=None)
-        try:
-            header_seen = False
-            for ln in text:
-                if _skip_line(ln):
-                    continue
-                if not header_seen:
-                    header_seen = True
-                    continue
-                data_rows += 1
-                if data_rows > Config.LIPID_MAX_DATA_ROWS:
-                    raise _too_many_rows()
-        finally:
-            text.detach()
-            stream.seek(0)
 
 
 class LipidAnalysis:
@@ -127,14 +94,13 @@ class LipidAnalysis:
     def get_rows_from_files(self, paths):
         rows = OrderedDict()
         cols = []
-        if sum(os.path.getsize(p) for p in paths if p) > Config.LIPID_MAX_UPLOAD_BYTES:
-            raise LipidTableTooLarge('Lipid tables are limited to %d bytes'
-                    % Config.LIPID_MAX_UPLOAD_BYTES)
-        data_rows = 0
+        cells = 0
         for path in paths:
             if path:
                 with open(path,'r') as f:
                     for i,ln in enumerate(f):
+                        if len(ln) > Config.LIPID_MAX_LINE_LENGTH:
+                            raise LipidAnalysisTooLarge('line too long')
                         if i == 0:
                             row_cols = []
                         if _skip_line(ln):
@@ -143,9 +109,6 @@ class LipidAnalysis:
                             ln = ln.replace('\n', '')
                             row_cols = ln.split('\t')
                         else: # data lines
-                            data_rows += 1
-                            if data_rows > Config.LIPID_MAX_DATA_ROWS:
-                                raise _too_many_rows()
                             ln = ln.replace('\n', '')
                             row = ln.split('\t')
                             # remove trailing newline
@@ -158,8 +121,14 @@ class LipidAnalysis:
                             row_d['name'] = name
                             row_d.move_to_end('name', last=False)
                             row_d = self.clean_cols(cols, row_cols, row_d)
+                            cells += len(row_d)
+                            if cells > Config.LIPID_MAX_CELLS:
+                                raise LipidAnalysisTooLarge('too many values')
+                            if (name not in rows and
+                                    len(rows) >= Config.LIPID_MAX_ROWS):
+                                raise LipidAnalysisTooLarge('too many rows')
                             rows[name] = row_d
-                    cols = row_cols
+                    cols = set(row_cols)
         return rows
 
     def clean_cols(self, cols, row_cols, row_d):
@@ -237,12 +206,12 @@ class LipidAnalysis:
         if self.rows:
             remove_cols = [x.strip().lower() for x in remove_cols.split(',')]
             clean_selected = {}
-            removed_cols = []
+            removed_cols = set()
             clean_cols = []
             for col in self.get_cols():
                 prefix = col.split('[')[0]
                 if prefix.lower() in remove_cols:
-                    removed_cols.append(col)
+                    removed_cols.add(col)
                 else:
                     clean_cols.append(col)
             for name, row in self.rows.items():
@@ -339,6 +308,8 @@ class LipidAnalysis:
         for a_col in area_cols:
             group, num = self.get_group_from_col(a_col)
             if group not in groups:
+                if len(groups) >= Config.LIPID_MAX_GROUPS:
+                    raise LipidAnalysisTooLarge('too many sample groups')
                 groups[group] = []
             groups[group].append(num)
         return groups
@@ -373,18 +344,21 @@ class LipidAnalysis:
             self.class_key = self.load_lipid_classes()
             class_stats = {}
             subclass_stats = {}
+            group_cols = None
             for name, row in self.rows.items():
                 sc = row['Class']
                 if sc in self.class_key:
+                    if group_cols is None:
+                        group_cols = self.get_group_area_cols()
                     cl = self.class_key[sc]['class']
                     if sc not in subclass_stats:
                         subclass_stats[sc] = {}
                         if cl not in class_stats:
                             class_stats[cl] = {}
                     subclass_stats[sc] = self.group_stats(row,
-                            subclass_stats[sc])
+                            subclass_stats[sc], group_cols)
                     class_stats[cl] = self.group_stats(row,
-                            class_stats[cl])
+                            class_stats[cl], group_cols)
         subclass_cols, subclass_rows = self.format_stats('subclass', subclass_stats)
         sub_success = self.write_csv(self.subclass_path, subclass_cols, subclass_rows)
         class_cols, class_rows = self.format_stats('class', class_stats)
@@ -409,14 +383,20 @@ class LipidAnalysis:
             rows.append(row)
         return cols, rows
 
-    def group_stats(self, row, grp_info):
-        prefix = 'GroupArea'
+    def get_group_area_cols(self):
         if not self.groups:
             self.groups = self.get_groups()
-        for key in self.groups.keys():
+        cols = list(OrderedDict.fromkeys(
+            col for row in self.rows.values() for col in row))
+        return OrderedDict(
+            (key, [col for col in cols if (self.area_start + key) in col])
+            for key in self.groups.keys())
+
+    def group_stats(self, row, grp_info, group_cols):
+        for key, cols in group_cols.items():
             if key not in grp_info:
                 grp_info[key] = {'cnt': 0, 'grp_areas': []}
-            areas = self.list_col_type(row, self.area_start + key)
+            areas = [float(row[col]) for col in cols if col in row]
             if max(areas) > 0.0:
                 grp_info[key]['cnt'] += 1
             grp_info[key]['grp_areas'].append(numpy.mean(areas))
