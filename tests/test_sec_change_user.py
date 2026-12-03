@@ -291,7 +291,7 @@ class ChangeUserTest(unittest.TestCase):
     def test_admin_post_audits_without_password_or_cookie(self):
         client = self.app.test_client()
         self._login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
-        cookie = client.get_cookie("session")
+        cookie = client.get_cookie(self.app.config["SESSION_COOKIE_NAME"])
         self.assertTrue(cookie.value)
         response = self._change_user(client)
         self.assertEqual(200, response.status_code, response.get_data(as_text=True)[:1500])

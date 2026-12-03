@@ -282,7 +282,7 @@ class ActionImportTest(unittest.TestCase):
             data={"email": EMAIL, "password": PASSWORD, "submit": "Login"},
         )
         self.assertIn(login.status_code, (302, 303), login.get_data(as_text=True)[:1500])
-        cookie = client.get_cookie("session")
+        cookie = client.get_cookie(self.app.config["SESSION_COOKIE_NAME"])
         self.assertIsNotNone(cookie)
         with self.app.test_request_context(
             "/welcome",

@@ -403,7 +403,7 @@ class StoredHtmlTest(unittest.TestCase):
         from flask import render_template
         from iggybase.core.routes import saved_data
 
-        cookie = client.get_cookie("session")
+        cookie = client.get_cookie(self.app.config["SESSION_COOKIE_NAME"])
         if cookie is None:
             names = sorted(item[2] for item in client._cookies)
             self.fail("session cookie missing, have %s" % names)
