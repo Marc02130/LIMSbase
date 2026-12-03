@@ -166,12 +166,18 @@ def get_row(facility_name, table_name):
     fields = request.json['fields']
     # A direct 404 skips the metadata error page, which 500s when that
     # page's rows are missing.
-    if g_helper.get_role_access_control().has_access(
-            'TableObject', {'name': table_name}) is None:
+    rac = g_helper.get_role_access_control()
+    access = rac.has_access('TableObject', {'name': table_name})
+    if access is None:
         return json.dumps({}), 404
+    visible = rac.visible_field_names(access.TableObject.id)
+    # Matching on a column the role cannot see would confirm guessed values.
+    if any(key not in visible or key in util.CREDENTIAL_COLUMNS
+           for key in criteria):
+        return json.dumps({})
     oac = g_helper.get_org_access_control()
     row = oac.get_row(table_name, criteria, org_ids=oac.org_ids)
-    return json.dumps(util.column_values(row, fields))
+    return json.dumps(util.column_values(row, fields, visible))
 
 
 @core.route('/search', methods=['GET', 'POST'])
