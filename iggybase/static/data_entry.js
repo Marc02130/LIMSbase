@@ -178,8 +178,8 @@ $( document ).ready( function () {
         $.ajax({
             url: url,
             type: 'POST',
-            success: function(response) {
-                var results = JSON.parse(response);
+            dataType: 'json',
+            success: function(results) {
                 if ( results[0] == 1 ) {
                     $( "#" + search_input ).val( results[1] );
                     $( "#id_" + search_input ).val( results[2] );

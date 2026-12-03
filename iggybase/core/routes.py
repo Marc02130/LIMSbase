@@ -186,7 +186,7 @@ def search(facility_name):
 def search_results(facility_name):
     search_vals = json.loads(request.args.get('search_vals'))
     sf = ModalForm(search_vals)
-    return sf.search_results()
+    return current_app.response_class(sf.search_results(), mimetype='application/json')
 
 
 def _owned_file(table_name, row_name, directory, filename):
