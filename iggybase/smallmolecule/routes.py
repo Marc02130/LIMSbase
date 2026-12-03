@@ -1,16 +1,25 @@
+import os
 from flask_security import login_required
-from flask import request
+from flask import request, abort
 from iggybase.web_files.decorators import templated
 from iggybase import core
 from iggybase import g_helper
 from iggybase.web_files.page_template import PageTemplate
 from collections import OrderedDict
 from .forms import LipidAnalysisForm
-from .lipid_analysis import LipidAnalysis
+from .lipid_analysis import LipidAnalysis, LipidAnalysisTooLarge
 from . import smallmolecule
 from config import Config
 
 MODULE_NAME = 'smallmolecule'
+
+
+def _upload_size(upload):
+    stream = upload.stream
+    stream.seek(0, os.SEEK_END)
+    size = stream.tell()
+    stream.seek(0)
+    return size
 
 @smallmolecule.route('/')
 @templated()
@@ -62,24 +71,30 @@ def lipid_analysis(facility_name):
     if form.validate_on_submit():
         root_path = Config.UPLOAD_FOLDER + '/lipid_analysis/'
         file1 = request.files[form.file1.name]
-        file1.save(root_path + 'file1.txt')
         file2 = request.files[form.file2.name]
+        for upload in (file1, file2):
+            if _upload_size(upload) > Config.LIPID_MAX_UPLOAD_BYTES:
+                abort(413)
+        file1.save(root_path + 'file1.txt')
         file2.save(root_path + 'file2.txt')
         file1_path = root_path + 'file1.txt'
         file2_path = root_path + 'file2.txt'
 
-        la = LipidAnalysis([file1_path, file2_path])
-        la.filter_rows(form.data['retention_time_filter'],
-                form.data['group_pq_filter'],
-                form.data['group_sn_filter'],
-                form.data['group_area_filter'],
-                form.data['group_height_filter']
-        )
-        la.subtract_blank(form.data['blank'], form.data['mult_factor'])
-        la.remove_columns(form.data['remove_cols'])
-        la.normalize(form.data)
-        subclass_stats, class_stats = la.calc_class_stats(form.data['class_stats'])
-        zip_path = la.write_results()
+        try:
+            la = LipidAnalysis([file1_path, file2_path])
+            la.filter_rows(form.data['retention_time_filter'],
+                    form.data['group_pq_filter'],
+                    form.data['group_sn_filter'],
+                    form.data['group_area_filter'],
+                    form.data['group_height_filter']
+            )
+            la.subtract_blank(form.data['blank'], form.data['mult_factor'])
+            la.remove_columns(form.data['remove_cols'])
+            la.normalize(form.data)
+            subclass_stats, class_stats = la.calc_class_stats(form.data['class_stats'])
+            zip_path = la.write_results()
+        except LipidAnalysisTooLarge:
+            abort(413)
 
     context = {'params': {}}
     if debug:

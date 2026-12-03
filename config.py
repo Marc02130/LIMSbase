@@ -74,6 +74,17 @@ class Config:
     FILE_FOLDER = _required("FILE_FOLDER")
     ALLOWED_EXTENSIONS = _extension_set(_required("ALLOWED_EXTENSIONS"))
 
+    # Werkzeug refuses larger request bodies with 413 while parsing, including
+    # chunked bodies that carry no Content-Length.
+    MAX_CONTENT_LENGTH = int(_optional("MAX_CONTENT_LENGTH", str(16 * 1024 * 1024)))
+    # Lipid analysis holds every parsed value in memory, and its per-row work
+    # grows with line length and the number of sample groups.
+    LIPID_MAX_UPLOAD_BYTES = int(_optional("LIPID_MAX_UPLOAD_BYTES", str(4 * 1024 * 1024)))
+    LIPID_MAX_ROWS = int(_optional("LIPID_MAX_ROWS", "10000"))
+    LIPID_MAX_CELLS = int(_optional("LIPID_MAX_CELLS", "2000000"))
+    LIPID_MAX_LINE_LENGTH = int(_optional("LIPID_MAX_LINE_LENGTH", "65536"))
+    LIPID_MAX_GROUPS = int(_optional("LIPID_MAX_GROUPS", "20"))
+
     SPINAL_DATABASE_URI = _optional("SPINAL_DATABASE_URI")
     SPINAL_DB_NAME = _optional("SPINAL_DB_NAME")
 
