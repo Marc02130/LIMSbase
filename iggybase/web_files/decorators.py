@@ -1,5 +1,6 @@
 from flask import current_app, request, g, render_template
 from functools import wraps
+from iggybase import g_helper
 import logging
 import sys
 import inspect
@@ -8,8 +9,15 @@ def cached(timeout = (5 *60)):
     def decorator(f):
         @wraps(f)
         def decorated_function(*args, **kwargs):
-            # exp cache_key: view/59/murray/core/summary/oligo/ajax
-            cache_key = 'view/' + str(g.role_id) + request.path
+            # exp cache_key: view/murray/core/summary/oligo/ajax|59|3|u.7|o.1,3
+            oac = g_helper.get_org_access_control()
+            cache_key = current_app.cache.make_key(
+                'view' + request.path,
+                g.role_id,
+                oac.current_org_id,
+                getattr(g.user, 'id', None),
+                oac.org_ids
+            )
             response = current_app.cache.get(cache_key)
             if not response:
                 response = f(*args, **kwargs)
