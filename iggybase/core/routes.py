@@ -113,7 +113,8 @@ def summary_download(facility_name, table_name):
     tqc.get_results(allow_links)
     tqc.format_results(add_row_id, allow_links)
     tq = tqc.get_first()
-    csv = excel.make_response_from_array(tq.results, 'csv')
+    rows = [util.spreadsheet_safe_row(row) for row in tq.results]
+    csv = excel.make_response_from_array(rows, 'csv')
     return csv
 
 @core.route('/update_table_rows/<table_name>', methods=['GET', 'POST'])
