@@ -18,6 +18,17 @@ def cached(timeout = (5 *60)):
         return decorated_function
     return decorator
 
+def max_body_size(config_key):
+    """Cap the request body of a view at app.config[config_key] bytes.
+
+    The limit is applied by the app's url_value_preprocessor, before any
+    before_request hook can parse the body.
+    """
+    def decorator(f):
+        f.max_body_size_key = config_key
+        return f
+    return decorator
+
 def templated():
     def decorator(f):
         @wraps(f)

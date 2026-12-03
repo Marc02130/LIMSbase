@@ -1,12 +1,13 @@
+import os
 from flask_security import login_required
-from flask import request
-from iggybase.web_files.decorators import templated
+from flask import abort, request
+from iggybase.web_files.decorators import max_body_size, templated
 from iggybase import core
 from iggybase import g_helper
 from iggybase.web_files.page_template import PageTemplate
 from collections import OrderedDict
 from .forms import LipidAnalysisForm
-from .lipid_analysis import LipidAnalysis
+from .lipid_analysis import LipidAnalysis, LipidTableTooLarge, check_upload_rows
 from . import smallmolecule
 from config import Config
 
@@ -52,6 +53,7 @@ def qc(facility_name):
     return core.routes.build_summary('qc', 'choose_action_summary', context)
 
 @smallmolecule.route('/lipid_analysis/', methods=['GET', 'POST'])
+@max_body_size('LIPID_MAX_UPLOAD_BYTES')
 @login_required
 @templated()
 def lipid_analysis(facility_name):
@@ -62,13 +64,23 @@ def lipid_analysis(facility_name):
     if form.validate_on_submit():
         root_path = Config.UPLOAD_FOLDER + '/lipid_analysis/'
         file1 = request.files[form.file1.name]
-        file1.save(root_path + 'file1.txt')
         file2 = request.files[form.file2.name]
-        file2.save(root_path + 'file2.txt')
+        try:
+            check_upload_rows([file1, file2])
+        except LipidTableTooLarge:
+            abort(413)
         file1_path = root_path + 'file1.txt'
         file2_path = root_path + 'file2.txt'
+        file1.save(file1_path)
+        file2.save(file2_path)
 
-        la = LipidAnalysis([file1_path, file2_path])
+        try:
+            la = LipidAnalysis([file1_path, file2_path])
+        except LipidTableTooLarge:
+            for path in (file1_path, file2_path):
+                if os.path.exists(path):
+                    os.remove(path)
+            abort(413)
         la.filter_rows(form.data['retention_time_filter'],
                 form.data['group_pq_filter'],
                 form.data['group_sn_filter'],

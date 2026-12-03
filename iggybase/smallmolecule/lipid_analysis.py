@@ -1,4 +1,5 @@
 import csv
+import io
 import os
 import numpy
 import zipfile
@@ -6,6 +7,47 @@ from flask import request
 import flask_excel as excel
 from config import Config
 from collections import OrderedDict
+
+
+class LipidTableTooLarge(ValueError):
+    pass
+
+
+def _skip_line(ln):
+    return ln.startswith('#') or ln.startswith('\t') or ln.startswith('\n')
+
+
+def _too_many_rows():
+    return LipidTableTooLarge('Lipid tables are limited to %d data rows'
+            % Config.LIPID_MAX_DATA_ROWS)
+
+
+def check_upload_rows(uploads):
+    """Raise LipidTableTooLarge if the uploads hold more data rows than allowed.
+
+    Lines are split and classified as get_rows_from_files does, and none are
+    kept. Each upload's stream is left at its start so it can still be saved.
+    """
+    data_rows = 0
+    for upload in uploads:
+        stream = upload.stream
+        stream.seek(0)
+        text = io.TextIOWrapper(stream, errors='replace', newline=None)
+        try:
+            header_seen = False
+            for ln in text:
+                if _skip_line(ln):
+                    continue
+                if not header_seen:
+                    header_seen = True
+                    continue
+                data_rows += 1
+                if data_rows > Config.LIPID_MAX_DATA_ROWS:
+                    raise _too_many_rows()
+        finally:
+            text.detach()
+            stream.seek(0)
+
 
 class LipidAnalysis:
     def __init__ (self, paths):
@@ -31,19 +73,25 @@ class LipidAnalysis:
     def get_rows_from_files(self, paths):
         rows = OrderedDict()
         cols = []
+        if sum(os.path.getsize(p) for p in paths if p) > Config.LIPID_MAX_UPLOAD_BYTES:
+            raise LipidTableTooLarge('Lipid tables are limited to %d bytes'
+                    % Config.LIPID_MAX_UPLOAD_BYTES)
+        data_rows = 0
         for path in paths:
             if path:
                 with open(path,'r') as f:
                     for i,ln in enumerate(f):
                         if i == 0:
                             row_cols = []
-                        if (ln.startswith('#') or ln.startswith('\t') or
-                                ln.startswith('\n')):
+                        if _skip_line(ln):
                             continue
                         if not row_cols:
                             ln = ln.replace('\n', '')
                             row_cols = ln.split('\t')
                         else: # data lines
+                            data_rows += 1
+                            if data_rows > Config.LIPID_MAX_DATA_ROWS:
+                                raise _too_many_rows()
                             ln = ln.replace('\n', '')
                             row = ln.split('\t')
                             # remove trailing newline

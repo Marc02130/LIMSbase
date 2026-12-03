@@ -38,6 +38,7 @@ def create_app():
     ensure_user_summary()
 
     configure_blueprints(iggybase)
+    configure_body_limits(iggybase)
     security, user_datastore = configure_extensions( iggybase, db )
     configure_error_handlers( iggybase )
 
@@ -296,6 +297,17 @@ def configure_blueprints(app):
         bp = getattr(__import__('iggybase.'+mod.name, fromlist=[mod.name]),mod.name)
         url_prefix = '/<facility_name>/' + mod.name
         app.register_blueprint(bp, url_prefix = url_prefix)
+
+def configure_body_limits(app):
+    # url_value_preprocessors run before every before_request hook. CSRFProtect
+    # reads request.form from its hook, so a limit set later or in the view
+    # would come after the body was already parsed.
+    @app.url_value_preprocessor
+    def apply_view_body_limit(endpoint, values):
+        view = app.view_functions.get(endpoint)
+        key = getattr(view, 'max_body_size_key', None)
+        if key:
+            request.max_content_length = app.config[key]
 
 def configure_hook( app ):
     @app.before_request
