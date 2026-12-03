@@ -12,7 +12,7 @@ lm.login_view = 'security.login'
 # Flask-Bootstrap 3.3.7 CDN locations. Minified names match that package:
 # css/bootstrap.css -> css/bootstrap.min.css, jquery.js -> jquery.min.js.
 _BOOTSTRAP_VERSION = "3.3.7"
-_JQUERY_VERSION = "1.12.4"
+_JQUERY_VERSION = "3.7.1"
 _CDN_BASES = {
     "bootstrap": "//cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/%s/"
                  % _BOOTSTRAP_VERSION,
