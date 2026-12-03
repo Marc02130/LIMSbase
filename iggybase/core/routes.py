@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from flask import request, jsonify, abort, g, render_template, current_app, redirect, send_from_directory, session, flash
 from flask_wtf.csrf import validate_csrf
 from markupsafe import Markup
-from werkzeug.exceptions import NotFound
+from werkzeug.exceptions import HTTPException, NotFound
 from werkzeug.security import safe_join
 from wtforms import ValidationError
 import flask_excel as excel
@@ -116,40 +116,110 @@ def summary_download(facility_name, table_name):
     csv = excel.make_response_from_array(tq.results, 'csv')
     return csv
 
+# Identity, credential, role and organization columns never change through
+# the bulk update, even when a field role marks them read-write.
+_BULK_UPDATE_DENIED_COLUMNS = {
+    'id', 'password', 'fs_uniquifier', 'organization_id', 'role_id',
+}
+_BULK_UPDATE_DENIED_USER_COLUMNS = {'email', 'active', 'verified', 'name'}
+
+
+def _bulk_update_column_allowed(table_name, table_model, column):
+    # Admin tables hold roles, permissions, organizations and actions. Of
+    # those, only profile columns of user are open to this path.
+    if (table_model.__module__ == 'iggybase.admin.models'
+            and table_name != 'user'):
+        return False
+    if column in _BULK_UPDATE_DENIED_COLUMNS:
+        return False
+    if column.endswith('role_id') or column.endswith('organization_id'):
+        return False
+    if table_name == 'user' and column in _BULK_UPDATE_DENIED_USER_COLUMNS:
+        return False
+    return True
+
+
 @core.route('/update_table_rows/<table_name>', methods=['GET', 'POST'])
 @login_required
 def update_table_rows(facility_name, table_name):
-    # TODO: protect this by checking the rows ageninst org_ids
-    updates = request.json['updates']
-    message_fields = request.json['message_fields']
-    criteria = {}
-    tables = {}
-    ids = request.json['ids']
-    # ids is not all table ids, WARNING that
-    # criteria will match all ids, not combinations of ids
-    # however this seems just as reasonable as choosing an id per table
-    # which must be done carefully in tq and could still be wrong
-    # also we already use this for the row label
-    tbl_ids = {}
+    # A direct status skips the metadata error page, as in get_row. A bad
+    # body is 422 so that 400 still means a CSRF rejection.
+    try:
+        return _update_table_rows(table_name)
+    except HTTPException as e:
+        return json.dumps({'updated': []}), e.code
+
+
+def _update_table_rows(table_name):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        abort(422)
+    updates = body.get('updates')
+    ids = body.get('ids')
+    message_fields = body.get('message_fields', [])
+    if (not isinstance(updates, dict) or not updates
+            or not isinstance(ids, list) or not ids
+            or not isinstance(message_fields, list)
+            or not all(isinstance(f, str) for f in message_fields)):
+        abort(422)
+    # Each id is a summary row id such as "oligo-3|sample-7".
+    requested = {}
     for id_row in ids:
-        pairs = id_row.split('|')
-        for pair_row in pairs:
-            pair = pair_row.split('-')
-            tup = (pair[0], 'id')
-            if tup not in tables:
-                criteria[tup] = []
-            criteria[tup].append(pair[1])
-            if tup not in tbl_ids:
-                tbl_ids[tup] = {}
-            if pair[1] not in tbl_ids[tup]:
-                tbl_ids[tup][pair[1]] = []
-            tbl_ids[tup][pair[1]].append(id_row)
+        if not isinstance(id_row, str) or id_row in requested:
+            abort(422)
+        pairs = []
+        for pair_row in id_row.split('|'):
+            tbl, sep, row_id = pair_row.rpartition('-')
+            if not sep or not tbl or not row_id.isdigit():
+                abort(422)
+            pairs.append((tbl, int(row_id)))
+        requested[id_row] = pairs
+    criteria = {}
+    for pairs in requested.values():
+        for tbl, row_id in pairs:
+            criteria.setdefault((tbl, 'id'), []).append(str(row_id))
+    # The criteria only narrow the query. A row is updatable only if the
+    # caller's own summary of table_name returned its row id.
     tqc = TableQueryCollection(table_name, criteria)
     tqc.get_results()
-    tqc.format_results(True)
     tq = tqc.get_first()
-    updated = tq.update_and_get_message(table_name, updates, criteria, message_fields, tbl_ids)
-    return json.dumps({'updated': updated})
+    returned = {}
+    for row in tq.results:
+        returned[row._mapping['DT_RowId']] = row
+    if any(id_row not in returned for id_row in requested):
+        abort(403)
+    row_ids = {}
+    for pairs in requested.values():
+        for tbl, row_id in pairs:
+            row_ids.setdefault(tbl, set()).add(row_id)
+
+    rac = g_helper.get_role_access_control()
+    for tbl, cols in updates.items():
+        if tbl not in row_ids or not isinstance(cols, dict) or not cols:
+            abort(403)
+        table_model = util.get_table(tbl)
+        table_columns = table_model.__table__.columns
+        writable = rac.writable_columns(tbl)
+        for col, val in cols.items():
+            if (not _bulk_update_column_allowed(tbl, table_model, col)
+                    or col not in writable or col not in table_columns):
+                abort(403)
+            if val is not None and not isinstance(val, (str, int, float)):
+                abort(422)
+
+    oac = g_helper.get_org_access_control()
+    updated = oac.update_returned_rows(
+        updates, {tbl: sorted(row_ids[tbl]) for tbl in updates}
+    )
+    updated_pairs = {
+        (tbl, row_id) for tbl, tbl_rows in updated.items() for row_id in tbl_rows
+    }
+    message_rows = [
+        returned[id_row] for id_row, pairs in requested.items()
+        if any(pair in updated_pairs for pair in pairs)
+    ]
+    message = tq.update_message(message_rows, message_fields)
+    return json.dumps({'updated': message})
 
 @core.route('/new_workflow/<workflow_name>/ajax', methods=['GET', 'POST'])
 @login_required

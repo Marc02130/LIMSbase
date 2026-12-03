@@ -669,6 +669,49 @@ class OrganizationAccessControl:
                 print('rollback')
         return updated
 
+    def update_returned_rows(self, updates, row_ids, active=1):
+        """Apply {table: {column: value}} to {table: [id]} in one transaction.
+
+        The caller has already limited tables, columns and ids to what the
+        role may write and what its summary query returned. The rows are
+        locked here under the same organization and active rules as that
+        query, so a row that moved out of the caller's organizations since
+        then is skipped rather than written. Nothing is committed unless
+        every update applies.
+        """
+        locked = {}
+        for table, cols in updates.items():
+            table_model = util.get_table(table)
+            org_rule = getattr(table_model, 'organization_id').in_(self.org_ids)
+            if table_model.__table__.name.lower() == 'user':
+                org_rule = or_(org_rule, getattr(table_model, 'id') == g.user.id)
+            rows = (self.session.query(table_model)
+                    .filter(table_model.id.in_(row_ids[table]), org_rule,
+                            getattr(table_model, 'active') == active)
+                    .order_by(table_model.id)
+                    .with_for_update()
+                    .all())
+            locked[table] = (table_model, rows)
+        try:
+            for table, (table_model, rows) in locked.items():
+                for row in rows:
+                    for col, val in updates[table].items():
+                        if (isinstance(table_model.__table__.columns[col].type, DateTime)
+                                and val == 'now'):
+                            val = func.now()
+                        setattr(row, col, val)
+            self.session.commit()
+        except SQLAlchemyError as e:
+            self.session.rollback()
+            logging.error('Bulk update rollback: ' + format(e))
+            return {}
+        updated = {}
+        for table, (table_model, rows) in locked.items():
+            if rows:
+                current_app.cache.increment_version([table])
+            updated[table] = [row.id for row in rows]
+        return updated
+
     def set_work_items(self, work_item_group_id, save_items, parent, work_items = None):
         table_model = util.get_table('work_item')
         work_item_table_object = self.session.query(models.TableObject).filter_by(name='work_item').first()

@@ -3,6 +3,7 @@ from flask import g, request, session, current_app, abort
 import json
 from iggybase.admin import models
 from iggybase import utilities as util
+from iggybase.web_files import constants
 from importlib import import_module
 from sqlalchemy import or_, and_, distinct
 from sqlalchemy.orm import aliased
@@ -431,6 +432,34 @@ class RoleAccessControl:
                filter(*filters).first())
 
         return rec
+
+    def writable_columns(self, table_name, active=1):
+        """Column names this role may change on existing rows of table_name.
+
+        Same rule as the edit form for a saved row: read-write and defaulted
+        fields are editable, immutable fields only on a new row.
+        """
+        filters = [
+            models.TableObject.name == table_name,
+            models.TableObject.active == active,
+            models.TableObjectRole.role_id == self.role.id,
+            models.TableObjectRole.active == active,
+            models.Field.active == active,
+            models.FieldRole.role_id == self.role.id,
+            models.FieldRole.active == active,
+            models.FieldRole.permission_id.in_(
+                (constants.READ_WRITE, constants.DEFAULTED)
+            ),
+        ]
+        rows = (self.session.query(models.Field.display_name).
+                join(models.FieldRole,
+                     models.FieldRole.field_id == models.Field.id).
+                join(models.TableObject,
+                     models.TableObject.id == models.Field.table_object_id).
+                join(models.TableObjectRole,
+                     models.TableObjectRole.table_object_id == models.TableObject.id).
+                filter(*filters).all())
+        return {row.display_name for row in rows}
 
     def get_table(self, table, attr='name', active=1):
         filters = [getattr(models.TableObject, attr) == table,
