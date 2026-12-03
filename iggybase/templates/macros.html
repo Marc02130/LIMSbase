@@ -197,7 +197,7 @@
                         {% endif %}
                     {% for i in range (0, (row|length -1)) %}
                         <td>
-                            {{ row[i]|safe }}
+                            {{ row[i] }}
                         </td>
                     {% endfor %}
                     </tr>
@@ -214,7 +214,7 @@
         {% for name, value in tq.get_first_row_dict().items() %}
             <tr>
                 <td><b>{{ name }}</b></td>
-                <td>{{value|safe}}</td>
+                <td>{{ value }}</td>
             </tr>
         {% endfor %}
         </table>
