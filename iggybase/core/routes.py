@@ -181,54 +181,68 @@ def _update_table_rows(table_name):
                 abort(422)
             pairs.append((tbl, int(row_id)))
         requested[id_row] = pairs
+    for cols in updates.values():
+        if not isinstance(cols, dict):
+            abort(422)
+        for val in cols.values():
+            if val is not None and not isinstance(val, (str, int, float)):
+                abort(422)
     criteria = {}
     for pairs in requested.values():
         for tbl, row_id in pairs:
             criteria.setdefault((tbl, 'id'), []).append(str(row_id))
-    # The criteria only narrow the query. A row is updatable only if the
-    # caller's own summary of table_name returned its row id.
+    # The criteria only narrow the query. A (table, id) pair is updatable
+    # only if a row of the caller's own summary of table_name carries it.
+    # Pairs, tables and columns outside that are dropped, not written.
     tqc = TableQueryCollection(table_name, criteria)
     tqc.get_results()
     tq = tqc.get_first()
     returned = {}
     for row in tq.results:
-        returned[row._mapping['DT_RowId']] = row
-    if any(id_row not in returned for id_row in requested):
-        abort(403)
+        row_id_label = row._mapping['DT_RowId']
+        for pair_row in row_id_label.split('|'):
+            tbl, sep, row_id = pair_row.rpartition('-')
+            if sep and tbl and row_id.isdigit():
+                returned.setdefault((tbl, int(row_id)), []).append(row)
     row_ids = {}
     for pairs in requested.values():
-        for tbl, row_id in pairs:
-            row_ids.setdefault(tbl, set()).add(row_id)
+        for pair in pairs:
+            if pair in returned:
+                row_ids.setdefault(pair[0], set()).add(pair[1])
 
     rac = g_helper.get_role_access_control()
+    allowed_updates = {}
     for tbl, cols in updates.items():
-        if tbl not in row_ids or not isinstance(cols, dict) or not cols:
-            abort(403)
+        if tbl not in row_ids:
+            continue
         table_model = util.get_table(tbl)
         table_columns = table_model.__table__.columns
         writable = rac.writable_columns(tbl)
+        allowed = {}
         for col, val in cols.items():
             # writable_columns is the saved-row field role set. The form-save
             # helper is applied as well, so a hidden or immutable field cannot
             # be written here if that set and the helper ever disagree.
-            if (not _bulk_update_column_allowed(tbl, table_model, col)
-                    or col not in writable or col not in table_columns
-                    or not field_role_allows_write(rac.field_role(tbl, col), False)):
-                abort(403)
-            if val is not None and not isinstance(val, (str, int, float)):
-                abort(422)
+            if (_bulk_update_column_allowed(tbl, table_model, col)
+                    and col in writable and col in table_columns
+                    and field_role_allows_write(rac.field_role(tbl, col), False)):
+                allowed[col] = val
+        if allowed:
+            allowed_updates[tbl] = allowed
+    if not allowed_updates:
+        abort(403)
 
     oac = g_helper.get_org_access_control()
     updated = oac.update_returned_rows(
-        updates, {tbl: sorted(row_ids[tbl]) for tbl in updates}
+        allowed_updates,
+        {tbl: sorted(row_ids[tbl]) for tbl in allowed_updates}
     )
-    updated_pairs = {
-        (tbl, row_id) for tbl, tbl_rows in updated.items() for row_id in tbl_rows
-    }
-    message_rows = [
-        returned[id_row] for id_row, pairs in requested.items()
-        if any(pair in updated_pairs for pair in pairs)
-    ]
+    message_rows = []
+    for tbl, tbl_rows in updated.items():
+        for row_id in tbl_rows:
+            for row in returned[(tbl, row_id)]:
+                if row not in message_rows:
+                    message_rows.append(row)
     message = tq.update_message(message_rows, message_fields)
     return json.dumps({'updated': message})
 

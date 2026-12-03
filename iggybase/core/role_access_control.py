@@ -20,10 +20,20 @@ class RoleAccessControl:
         if (g.user is not None and not g.user.is_anonymous):
             self.user = self.session.query(models.User).filter_by(id=g.user.id).first()
 
-            if self.user.current_user_role_id is None:
-                role_data = (self.session.query(models.Role, models.UserRole)
-                             .join(models.UserRole)
-                             .filter(models.UserRole.user_id==self.user.id).first())
+            # current_user_role_id is only a pointer; the membership row must
+            # belong to this user or it is replaced with one that does.
+            own_roles = (self.session.query(models.Role, models.UserRole)
+                         .join(models.UserRole,
+                               models.UserRole.role_id == models.Role.id)
+                         .filter(models.UserRole.user_id == self.user.id))
+            role_data = None
+            if self.user.current_user_role_id is not None:
+                role_data = (own_roles
+                             .filter(models.UserRole.id ==
+                                     self.user.current_user_role_id)
+                             .first())
+            if role_data is None:
+                role_data = own_roles.order_by(models.UserRole.id).first()
 
                 if role_data is None:
                     self.user = None
@@ -33,11 +43,7 @@ class RoleAccessControl:
                 self.user.current_user_role_id =  role_data.UserRole.id
                 self.session.add(self.user)
                 self.session.commit()
-                self.role = role_data.Role
-            else:
-                self.role = (self.session.query(models.Role)
-                             .join(models.UserRole)
-                             .filter(models.UserRole.id==self.user.current_user_role_id).first())
+            self.role = role_data.Role
 
             g.role_id = self.role.id
             facility_res = (self.session.query(models.Facility, models.Role,

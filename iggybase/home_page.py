@@ -106,7 +106,7 @@ def ensure_stored_home():
             if not user.current_user_role_id:
                 continue
             membership = session.query(models.UserRole).filter_by(
-                id=user.current_user_role_id
+                id=user.current_user_role_id, user_id=user.id
             ).first()
             if membership is None:
                 continue
