@@ -1,15 +1,15 @@
 import os
 from flask_security import login_required, current_user
-from flask import request, send_from_directory
+from flask import abort, request, send_from_directory
 from werkzeug.exceptions import NotFound
-from iggybase.web_files.decorators import templated
+from iggybase.web_files.decorators import max_body_size, templated
 from iggybase import core
 from iggybase import g_helper
 from iggybase.web_files.page_template import PageTemplate
 from collections import OrderedDict
 from .forms import LipidAnalysisForm
-from .lipid_analysis import (LipidAnalysis, ZIP_FILE, new_run, run_path,
-        remove_shared_run_files)
+from .lipid_analysis import (LipidAnalysis, LipidTableTooLarge, ZIP_FILE,
+        check_upload_rows, new_run, run_path, remove_shared_run_files)
 from . import smallmolecule
 
 MODULE_NAME = 'smallmolecule'
@@ -56,6 +56,7 @@ def qc(facility_name):
     return core.routes.build_summary('qc', 'choose_action_summary', context)
 
 @smallmolecule.route('/lipid_analysis/', methods=['GET', 'POST'])
+@max_body_size('LIPID_MAX_UPLOAD_BYTES')
 @login_required
 @templated()
 def lipid_analysis(facility_name):
@@ -64,16 +65,39 @@ def lipid_analysis(facility_name):
     run_id = None
     debug = 'debug' in request.args
     if form.validate_on_submit():
+        # Count rows before creating the run directory. An over-limit upload
+        # is refused with 413 and no destination file is opened.
+        file1 = request.files[form.file1.name]
+        file2 = request.files.get(form.file2.name)
+        uploads = [file1]
+        if file2 and file2.filename:
+            uploads.append(file2)
+        try:
+            check_upload_rows(uploads)
+        except LipidTableTooLarge:
+            abort(413)
+
         run_id, run_dir = new_run(current_user.id)
         file1_path = os.path.join(run_dir, 'file1.txt')
-        request.files[form.file1.name].save(file1_path)
-        file2 = request.files.get(form.file2.name)
+        file1.save(file1_path)
+        saved = [file1_path]
         file2_path = None
         if file2 and file2.filename:
             file2_path = os.path.join(run_dir, 'file2.txt')
             file2.save(file2_path)
+            saved.append(file2_path)
 
-        la = LipidAnalysis([file1_path, file2_path], run_dir)
+        try:
+            la = LipidAnalysis([file1_path, file2_path], run_dir)
+        except LipidTableTooLarge:
+            for path in saved:
+                if os.path.exists(path):
+                    os.remove(path)
+            try:
+                os.rmdir(run_dir)
+            except OSError:
+                pass
+            abort(413)
         la.filter_rows(form.data['retention_time_filter'],
                 form.data['group_pq_filter'],
                 form.data['group_sn_filter'],
