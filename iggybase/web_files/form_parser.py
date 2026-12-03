@@ -79,11 +79,15 @@ class FormParser():
                 if table_name not in self.table_names:
                     self.table_names.append(table_name)
 
-                field_data = self.instances.table_instances[table_name][instance_name].columns[field_name]
+                instance_data = self.instances.table_instances[table_name][instance_name]
+                field_data = instance_data.columns[field_name]
 
-                if self.instances.table_instances[table_name][instance_name].field_roles[field_name] and \
-                                self.instances.table_instances[table_name][instance_name].field_roles[field_name].required == 1 and \
-                                data == '':
+                # Read-only and hidden fields are drawn into the form, so a
+                # posted value for one is ignored rather than reported.
+                if not instance_data.can_write(field_name):
+                    continue
+
+                if instance_data.field_roles[field_name].required == 1 and data == '':
                     if instance_name in required_fields.keys():
                         required_fields[instance_name][key] = "Field is required"
                     else:
@@ -97,7 +101,7 @@ class FormParser():
                         self.instances.set_values(table_name, instance_name, {field_name: data})
                 elif data == '':
                     self.instances.set_values(table_name, instance_name, {field_name: None})
-                elif field_data.foreign_key_table_object_id is not None:
+                elif field_data.foreign_key_table_object_id is not None or field_name == 'organization_id':
                     try:
                         lookup_value = int(data)
                         if lookup_value == -99:
@@ -119,8 +123,13 @@ class FormParser():
                         except (ValueError, KeyError):
                             lookup_value = None
 
-                    if field_name == 'organization_id' and lookup_value is None:
-                        lookup_value = default_org_id
+                    if field_name == 'organization_id':
+                        if lookup_value is None:
+                            lookup_value = default_org_id
+                        elif lookup_value not in self.instances.oac.org_ids:
+                            errors[key] = 'Organization not allowed'
+                            logging.info('organization not in caller org_ids: ' + str(lookup_value))
+                            continue
 
                     self.instances.set_values(table_name, instance_name, {field_name: lookup_value})
                 # handle datatypes

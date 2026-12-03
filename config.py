@@ -74,6 +74,10 @@ class Config:
     FILE_FOLDER = _required("FILE_FOLDER")
     ALLOWED_EXTENSIONS = _extension_set(_required("ALLOWED_EXTENSIONS"))
 
+    # Lipid analysis keeps every data row of both uploads in memory.
+    LIPID_MAX_UPLOAD_BYTES = int(_optional("LIPID_MAX_UPLOAD_BYTES", str(8 * 1024 * 1024)))
+    LIPID_MAX_DATA_ROWS = int(_optional("LIPID_MAX_DATA_ROWS", "20000"))
+
     SPINAL_DATABASE_URI = _optional("SPINAL_DATABASE_URI")
     SPINAL_DB_NAME = _optional("SPINAL_DB_NAME")
 

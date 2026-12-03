@@ -1,10 +1,13 @@
 from flask import render_template, abort, request, g
-from markupsafe import Markup
+from markupsafe import Markup, escape
 from iggybase import g_helper
 from iggybase.admin import constants as admin_consts
 from collections import OrderedDict as OrderedDict
 import logging
 import re
+
+CONTEXT_NAME = re.compile(r'^[A-Za-z0-9_-]+$')
+
 
 class PageTemplate():
     def __init__(self, module_name, page_form_name, page_context=None):
@@ -13,16 +16,16 @@ class PageTemplate():
         # logging.info('page_context')
         # logging.info(page_context)
 
-        if page_context is None:
-            self.page_context = ['base-context']
-        else:
-            self.page_context = page_context.split(',')
-            self.page_context.append('base-context')
-
         self.module_name = module_name
         self.page_form_name = page_form_name
         self.organization_access_control = g_helper.get_org_access_control()
         self.role_access_control = g_helper.get_role_access_control()
+
+        if page_context is None:
+            self.page_context = ['base-context']
+        else:
+            self.page_context = self.allowed_page_context(page_context.split(','))
+            self.page_context.append('base-context')
 
         self.page_form, self.page_form_ids = self.role_access_control.get_page_form_data(page_form_name,
                                                                                          self.page_context, True)
@@ -32,6 +35,16 @@ class PageTemplate():
 
         self.buttons = self.role_access_control.page_form_buttons(self.page_form_ids, self.page_context)
         self.scripts = self.role_access_control.page_form_javascript(self.page_form_ids)
+
+    def allowed_page_context(self, names):
+        """Context names from the request that the page may use.
+
+        Configured page form context names are kept. Other names, such as
+        modal_form and the workflow contexts added in code, are kept only when
+        they are plain identifiers. Anything else is dropped.
+        """
+        known = self.role_access_control.page_form_context_names(names)
+        return [name for name in names if name in known or CONTEXT_NAME.match(name)]
 
     def page_template_context(self, **context):
         context['page_form_name'] = self.page_form_name
@@ -137,6 +150,23 @@ class PageTemplate():
         else:
             return ''
 
+    def add_context_markup(self, val, context):
+        """Configured markup with each <placeholder> replaced by its escaped value.
+
+        Context values can come from the URL, so only the configured text is
+        trusted as markup. Whitespace is escaped too, so a value cannot end an
+        unquoted attribute.
+        """
+        if not val:
+            return Markup('')
+        markup = Markup(val)
+        for name in re.findall('<(.*?)>', val):
+            if name in context:
+                value = re.sub(r'\s', lambda m: '&#%d;' % ord(m.group()),
+                               str(escape(str(context[name]))))
+                markup = markup.replace(Markup('<' + name + '>'), Markup(value))
+        return markup
+
     def button_generator(self, buttons, context):
         button_dict = {'top': [], 'bottom': []}
         page_context = " ".join(self.page_context).replace("base-context", "")
@@ -150,7 +180,7 @@ class PageTemplate():
                             'type': self.add_context(button.button_type, context),
                             'context': page_context,
                             'class': self.add_context(button.button_class + " " + page_context, context),
-                            'special_props': self.add_context(button.special_props, context)
+                            'special_props': self.add_context_markup(button.special_props, context)
                         })
 
         return button_dict['top'], button_dict['bottom']

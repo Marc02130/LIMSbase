@@ -5,9 +5,29 @@ from flask import g, session
 import datetime
 from iggybase.core.constants import ActionType, DatabaseEvent
 from iggybase.core.action import Action
+from iggybase.web_files import constants
 from collections import OrderedDict
 import operator
 import logging
+
+
+def field_role_allows_write(field_role, new_instance):
+    """Whether a field role lets its role write the field from a request.
+
+    A field with no role, or one the role does not see, is never writable.
+    IMMUTABLE may only be set when the row is created. DEFAULTED may only be
+    changed after the row exists.
+    """
+    if field_role is None or field_role.visible != constants.VISIBLE:
+        return False
+
+    if field_role.permission_id == constants.READ_WRITE:
+        return True
+    elif new_instance:
+        return field_role.permission_id == constants.IMMUTABLE
+    else:
+        return field_role.permission_id == constants.DEFAULTED
+
 
 class InstanceData():
     def __init__(self, *args, **kwargs):
@@ -152,6 +172,14 @@ class InstanceData():
             return self.columns[field_name].display_name.replace("_", " ").title()
         else:
             return 'WHOA! Something is not right here. There is no display name for field ' + field_name + "."
+
+    def can_write(self, field_name):
+        """True when the current role may set field_name on this instance from a form.
+
+        Newness comes from the bound row, not its name, so an existing row
+        whose name contains 'new' is still treated as existing.
+        """
+        return field_role_allows_write(self.field_roles.get(field_name), self.instance.id is None)
 
     def set_values(self, field_values):
         for field_name, field_value in field_values.items():
@@ -345,20 +373,21 @@ class InstanceData():
     def set_foreign_key_field_value(self, field_name, field_value):
         try:
             field_value = int(field_value)
-            fk_record = self.oac.get_row(self.columns[field_name].fk_table_object.name, {'id': field_value})
+            fk_record = self.oac.get_foreign_key_row(self.columns[field_name].fk_table_object.name,
+                                                     {'id': field_value})
             # crude error throwing for no record found
             fk_record.id
         except:
             if self.columns[field_name].fk_table_object.name == 'field':
-                fk_record = self.oac.get_row(self.columns[field_name].fk_table_object.name,
+                fk_record = self.oac.get_foreign_key_row(self.columns[field_name].fk_table_object.name,
                                         {self.foreign_keys[field_name].display_name: field_value,
                                          'table_object_id': self.columns[field_name].fk_table_object.id})
             elif self.columns[field_name].fk_table_object.name == 'select_list':
-                fk_record = self.oac.get_row(self.columns[field_name].fk_table_object.name,
+                fk_record = self.oac.get_foreign_key_row(self.columns[field_name].fk_table_object.name,
                                         {self.foreign_keys[field_name].display_name: field_value,
                                          'select_list_id': self.columns[field_name].select_list_id})
             else:
-                fk_record = self.oac.get_row(self.columns[field_name].fk_table_object.name,
+                fk_record = self.oac.get_foreign_key_row(self.columns[field_name].fk_table_object.name,
                                         {self.foreign_keys_display[field_name].display_name: field_value})
 
         if fk_record:

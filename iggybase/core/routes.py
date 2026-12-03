@@ -22,6 +22,7 @@ from iggybase.web_files.modal_form import ModalForm
 from iggybase.web_files.page_template import PageTemplate
 from . import core
 from .action_allowlist import import_step_routes
+from .instance_data import field_role_allows_write
 from .table_query import html_anchor
 from .table_query_collection import TableQueryCollection
 from .work_item_group import WorkItemGroup
@@ -113,13 +114,19 @@ def summary_download(facility_name, table_name):
     tqc.get_results(allow_links)
     tqc.format_results(add_row_id, allow_links)
     tq = tqc.get_first()
-    csv = excel.make_response_from_array(tq.results, 'csv')
+    rows = [util.spreadsheet_safe_row(row) for row in tq.results]
+    csv = excel.make_response_from_array(rows, 'csv')
     return csv
 
 # Identity, credential, role and organization columns never change through
-# the bulk update, even when a field role marks them read-write.
+# the bulk update, even when a field role marks them read-write. name,
+# date_created and last_modified are refused here as they are on form save.
+# organization_id is refused outright: a bulk update cannot move a row, so
+# the form-save check that would allow one of the caller's organizations
+# does not apply on this path.
 _BULK_UPDATE_DENIED_COLUMNS = {
-    'id', 'password', 'fs_uniquifier', 'organization_id', 'role_id',
+    'id', 'name', 'date_created', 'last_modified',
+    'password', 'fs_uniquifier', 'organization_id', 'role_id',
 }
 _BULK_UPDATE_DENIED_USER_COLUMNS = {'email', 'active', 'verified', 'name'}
 
@@ -130,7 +137,7 @@ def _bulk_update_column_allowed(table_name, table_model, column):
     if (table_model.__module__ == 'iggybase.admin.models'
             and table_name != 'user'):
         return False
-    if column in _BULK_UPDATE_DENIED_COLUMNS:
+    if column in _BULK_UPDATE_DENIED_COLUMNS or column in util.CREDENTIAL_COLUMNS:
         return False
     if column.endswith('role_id') or column.endswith('organization_id'):
         return False
@@ -201,8 +208,12 @@ def _update_table_rows(table_name):
         table_columns = table_model.__table__.columns
         writable = rac.writable_columns(tbl)
         for col, val in cols.items():
+            # writable_columns is the saved-row field role set. The form-save
+            # helper is applied as well, so a hidden or immutable field cannot
+            # be written here if that set and the helper ever disagree.
             if (not _bulk_update_column_allowed(tbl, table_model, col)
-                    or col not in writable or col not in table_columns):
+                    or col not in writable or col not in table_columns
+                    or not field_role_allows_write(rac.field_role(tbl, col), False)):
                 abort(403)
             if val is not None and not isinstance(val, (str, int, float)):
                 abort(422)
@@ -236,12 +247,18 @@ def get_row(facility_name, table_name):
     fields = request.json['fields']
     # A direct 404 skips the metadata error page, which 500s when that
     # page's rows are missing.
-    if g_helper.get_role_access_control().has_access(
-            'TableObject', {'name': table_name}) is None:
+    rac = g_helper.get_role_access_control()
+    access = rac.has_access('TableObject', {'name': table_name})
+    if access is None:
         return json.dumps({}), 404
+    visible = rac.visible_field_names(access.TableObject.id)
+    # Matching on a column the role cannot see would confirm guessed values.
+    if any(key not in visible or key in util.CREDENTIAL_COLUMNS
+           for key in criteria):
+        return json.dumps({})
     oac = g_helper.get_org_access_control()
     row = oac.get_row(table_name, criteria, org_ids=oac.org_ids)
-    return json.dumps(util.column_values(row, fields))
+    return json.dumps(util.column_values(row, fields, visible))
 
 
 @core.route('/search', methods=['GET', 'POST'])
@@ -256,7 +273,7 @@ def search(facility_name):
 def search_results(facility_name):
     search_vals = json.loads(request.args.get('search_vals'))
     sf = ModalForm(search_vals)
-    return sf.search_results()
+    return current_app.response_class(sf.search_results(), mimetype='application/json')
 
 
 def _owned_file(table_name, row_name, directory, filename):
@@ -463,7 +480,9 @@ def cache(facility_name):
         if 'get_value' in request.form and request.form['get_value']:
             if form.data['key']:
                 value = current_app.cache.get(form.data['key'])
-                if hasattr(value, 'data'):
+                if isinstance(value, dict) and 'data' in value:
+                    value = value['data']
+                elif hasattr(value, 'data'):
                     value = value.data
         elif 'get_version' in request.form and request.form['get_version']:
             if form.data['refresh_obj']:
@@ -582,10 +601,18 @@ def build_summary_ajax(table_name, criteria = {}):
     print('oac: ' + str(current - start))
     ret = None
     filters = util.get_filters()
+    # the query below reads oac.org_ids, so the cached rows are only valid for
+    # a caller with exactly this user id and org list
+    scope = {
+        'user_id': g.user.id,
+        'org_ids': current_app.cache.org_scope(oac.org_ids)
+    }
     key = current_app.cache.make_key(
         route,
         g.rac.role.id,
         oac.current_org_id,
+        scope['user_id'],
+        scope['org_ids'],
         table_name
     )
     # criteria can be attached to the summary from DB
@@ -595,7 +622,9 @@ def build_summary_ajax(table_name, criteria = {}):
     print(filters)
     if (not criteria and not filters):
         print('checking cache: ' + key)
-        ret = current_app.cache.get(key)
+        cached = current_app.cache.get(key)
+        if (isinstance(cached, dict) and cached.get('scope') == scope):
+            ret = cached.get('data')
     if not ret:
         print('cache miss')
         tqc = TableQueryCollection(table_name, criteria)
@@ -617,7 +646,8 @@ def build_summary_ajax(table_name, criteria = {}):
         if (('clear_cache' in filters and len(filters) ==1) or
         (not criteria and not filters)):
             print('caching: ' + key)
-            current_app.cache.set(key, ret, (24 * 60 * 60), [table_name])
+            current_app.cache.set(key, {'scope': scope, 'data': ret},
+                    (24 * 60 * 60), [table_name])
     else:
         print('cache hit: ' + key)
     return ret

@@ -141,12 +141,14 @@ def get_price(facility_name):
     fields = request.json['fields']
     # A direct 404 skips the metadata error page, which 500s when that
     # page's rows are missing.
-    if g_helper.get_role_access_control().has_access(
-            'TableObject', {'name': 'price_list'}) is None:
+    rac = g_helper.get_role_access_control()
+    access = rac.has_access('TableObject', {'name': 'price_list'})
+    if access is None:
         return json.dumps({}), 404
+    visible = rac.visible_field_names(access.TableObject.id)
     oac = g_helper.get_org_access_control()
     row = oac.get_price(criteria)
-    return json.dumps(util.column_values(row, fields))
+    return json.dumps(util.column_values(row, fields, visible))
 
 @billing.route( '/reports/' )
 @billing.route( '/reports/<int:year>/<int:month>/' )

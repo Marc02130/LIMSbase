@@ -19,6 +19,18 @@ def html_anchor(href, text, new_tab=False):
         pattern = '<a href="{href}">{text}</a>'
     return Markup(pattern).format(href=escape(href), text=escape(text))
 
+
+def escape_cell(value):
+    """Escape a stored text cell once; anchors are already Markup.
+
+    The summary grid writes each JSON cell with innerHTML, and the detail and
+    child tables render cells as HTML. Numbers, dates, and None are left as
+    they are so the JSON types do not change.
+    """
+    if isinstance(value, str):
+        return escape(value)
+    return value
+
 # Retreives and formats data based on table_query
 class TableQuery:
     def __init__ (self, id, order, display_name, table_name = None, criteria = {}, description = ''):
@@ -84,7 +96,8 @@ class TableQuery:
 
     def format_results(self, add_row_id = True, allow_links = True):
         """Formats data
-        only loops through rows if
+        loops through rows if
+        - allow_links, the results are HTML: every text cell is escaped
         - calculates calculated fields
         - file fields which need to be made into links
         - linked fields, which are escaped here rather than in the SQL select
@@ -112,7 +125,7 @@ class TableQuery:
                 link_fields.append(field.name)
         # A download sets allow_links false. Those cells stay raw: no anchor
         # and no HTML escaping, which would corrupt the CSV.
-        if calc_fields or file_fields or link_fields:
+        if allow_links or calc_fields or file_fields or link_fields:
             row_list = []
             for row in self.results:
                 row_formatted = []
@@ -139,10 +152,12 @@ class TableQuery:
                                     file = ('/').join(file_split[1:])
                             link = self.fc.fields[name].get_file_link(url_root, row_name, file)
                             file_links.append(html_anchor(link, file, new_tab=True))
-                        col = '|'.join(file_links)
+                        col = Markup('|').join(file_links)
                     elif allow_links and name in link_fields and col != None:
                         prefix = self.fc.fields[name].get_link('detail')
                         col = html_anchor(prefix + str(col), col)
+                    if allow_links:
+                        col = escape_cell(col)
                     row_formatted.append(col)
                 if row_formatted:
                     row_list.append(row_formatted)

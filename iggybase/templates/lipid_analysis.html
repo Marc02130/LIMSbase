@@ -56,9 +56,9 @@
         <br>
         <input id="submit" name="submit" type="submit" value="Submit">
     </form>
-    {% if zip_path %}
-        <a href="{{url_for('core.file', facility_name = 'smallmolecule',
-            table_name = 'lipid_analysis', filename = 'lipid_results.zip')}}"
+    {% if run_id %}
+        <a href="{{url_for('smallmolecule.lipid_analysis_download',
+            facility_name = 'smallmolecule', run_id = run_id)}}"
             target="_blank">Download Lipid Analysis File</a>
     {% endif %}
 {% endblock page_content %}

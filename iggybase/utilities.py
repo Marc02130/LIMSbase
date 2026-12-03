@@ -1,4 +1,5 @@
 from flask import abort, request, current_app
+from markupsafe import Markup
 from collections import OrderedDict
 from importlib import import_module
 from dateutil.relativedelta import relativedelta
@@ -14,6 +15,33 @@ FACILITY = 0
 MODULE = 1
 ROUTE = 2
 DYNAMIC = 3
+
+# Spreadsheets run a cell whose text starts with one of these as a formula,
+# including the full-width forms and after leading whitespace.
+_FORMULA_START = ('=', '+', '-', '@', '\uff1d', '\uff0b', '\uff0d', '\uff20')
+_NUMBER = re.compile(r'[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?')
+
+
+def spreadsheet_safe(value):
+    """A CSV cell value a spreadsheet shows as text rather than running.
+
+    Text that would start a formula gets a leading single quote. A plain
+    number such as -1.5 is not a formula and is left as is, as are values
+    that are not text.
+    """
+    if not isinstance(value, str):
+        return value
+    text = str.__str__(value)
+    stripped = text.lstrip()
+    if _NUMBER.fullmatch(stripped):
+        return value
+    if stripped[:1] in _FORMULA_START:
+        return "'" + text
+    return value
+
+
+def spreadsheet_safe_row(row):
+    return [spreadsheet_safe(cell) for cell in row]
 
 
 def get_column(module, table_name, display_name):
@@ -41,18 +69,33 @@ def get_table(table, attr = 'name'):
     return table_object
 
 
-def column_values(row, fields):
-    """Values for requested names that are columns of this row.
+# Password hashes and Flask-Security login/token secrets. Never returned for a
+# caller-supplied field list, even when a field role marks them visible.
+CREDENTIAL_COLUMNS = frozenset((
+    'password',
+    'fs_uniquifier',
+    'fs_token_uniquifier',
+    'fs_webauthn_user_handle',
+    'tf_totp_secret',
+    'us_totp_secrets',
+    'mf_recovery_codes',
+))
 
-    Names that are not columns are omitted, including relationships and
-    other attributes on the mapped instance.
+
+def column_values(row, fields, visible):
+    """Values for requested names that are columns of this row and in visible.
+
+    visible is the set of column names the caller's role may see. Names that
+    are not columns are omitted, including relationships and other attributes
+    on the mapped instance. Credential columns are always omitted.
     """
-    if row is None or not fields:
+    if row is None or not fields or not visible:
         return {}
     columns = row.__table__.columns
     values = {}
     for field in fields:
-        if isinstance(field, str) and field in columns:
+        if (isinstance(field, str) and field in columns
+                and field in visible and field not in CREDENTIAL_COLUMNS):
             values[field] = str(getattr(row, field))
     return values
 
@@ -148,22 +191,28 @@ def zero_pad(num, length):
     ret += num_str
     return ret
 
+_BUTTON_ATTRIBUTES = ('value', 'id', 'name', 'type', 'context', 'class')
+
+
 def html_buttons(buttons):
-    html = ''
+    html = Markup('')
     for button in buttons:
         if button:
             html += html_button(button)
     return html
 
 def html_button(button):
-    html = ('<input value="' + button['value'] + '"'
-    + ' id="' + button['id'] + '"'
-    + ' name="' + button['name'] + '"'
-    + ' type="' + button['type'] + '"'
-    + ' context="' + button['context'] + '"'
-    + ' class="' + button['class'] + '"'
-    + ' ' + button['special_props'] + '>')
-    return html
+    """Input tag for a button dict.
+
+    Every attribute value is escaped. special_props is written as markup only
+    when it is already Markup, meaning whoever built it escaped the values in
+    it. A plain string is escaped like the other values.
+    """
+    attributes = Markup('').join(
+        Markup(' {}="{}"').format(attr, button[attr] or '')
+        for attr in _BUTTON_ATTRIBUTES
+    )
+    return Markup('<input{} {}>').format(attributes, button['special_props'] or '')
 
 class DictObject(dict):
     def __init__(self, dict):
