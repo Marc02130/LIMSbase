@@ -393,7 +393,9 @@ def cache(facility_name):
         if 'get_value' in request.form and request.form['get_value']:
             if form.data['key']:
                 value = current_app.cache.get(form.data['key'])
-                if hasattr(value, 'data'):
+                if isinstance(value, dict) and 'data' in value:
+                    value = value['data']
+                elif hasattr(value, 'data'):
                     value = value.data
         elif 'get_version' in request.form and request.form['get_version']:
             if form.data['refresh_obj']:
@@ -512,10 +514,18 @@ def build_summary_ajax(table_name, criteria = {}):
     print('oac: ' + str(current - start))
     ret = None
     filters = util.get_filters()
+    # the query below reads oac.org_ids, so the cached rows are only valid for
+    # a caller with exactly this user id and org list
+    scope = {
+        'user_id': g.user.id,
+        'org_ids': current_app.cache.org_scope(oac.org_ids)
+    }
     key = current_app.cache.make_key(
         route,
         g.rac.role.id,
         oac.current_org_id,
+        scope['user_id'],
+        scope['org_ids'],
         table_name
     )
     # criteria can be attached to the summary from DB
@@ -525,7 +535,9 @@ def build_summary_ajax(table_name, criteria = {}):
     print(filters)
     if (not criteria and not filters):
         print('checking cache: ' + key)
-        ret = current_app.cache.get(key)
+        cached = current_app.cache.get(key)
+        if (isinstance(cached, dict) and cached.get('scope') == scope):
+            ret = cached.get('data')
     if not ret:
         print('cache miss')
         tqc = TableQueryCollection(table_name, criteria)
@@ -547,7 +559,8 @@ def build_summary_ajax(table_name, criteria = {}):
         if (('clear_cache' in filters and len(filters) ==1) or
         (not criteria and not filters)):
             print('caching: ' + key)
-            current_app.cache.set(key, ret, (24 * 60 * 60), [table_name])
+            current_app.cache.set(key, {'scope': scope, 'data': ret},
+                    (24 * 60 * 60), [table_name])
     else:
         print('cache hit: ' + key)
     return ret
