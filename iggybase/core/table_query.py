@@ -180,29 +180,27 @@ class TableQuery:
     def get_first(self): # for detail
         return self.results[0]
 
-    # TODO: this will be broken, fix
-    def update_and_get_message(self, table_name, updates, ids, message_fields,
-            tbl_ids):
-        updated_info = set([])
-        for tbl, col_updates in updates.items():
-            updated = self.oac.update_rows(tbl, col_updates, ids[(tbl, 'id')])
-            for i in updated:
-                row_ids = tbl_ids[(tbl, 'id')]
-                row_ids = row_ids[str(i)]
-                for row_id in row_ids:
-                    # for each row grab any message_fields, to inform the user about the
-                    # update
-                    row_fields = []
-                    for field in message_fields:
-                        val = self.table_dict[row_id][field]
-                        if val:
-                            row_fields.append(str(val))
-                    # action_summary.js writes these with .html()
-                    if row_fields:
-                        updated_info.add(str(escape(', '.join(row_fields))))
-                    else:
-                        updated_info.add(str(escape('no ' + ', '.join(message_fields) + ' for id = ' + str(i))))
-        return list(updated_info)
+    def update_message(self, rows, message_fields):
+        """Escaped labels for updated rows, from the unformatted results.
+
+        The page inserts these with jQuery html().
+        """
+        updated_info = []
+        for row in rows:
+            mapping = row._mapping
+            row_fields = []
+            for field in message_fields:
+                val = mapping[field] if field in mapping else None
+                if val:
+                    row_fields.append(str(escape(val)))
+            if row_fields:
+                label = ', '.join(row_fields)
+            else:
+                label = str(escape('no ' + ', '.join(message_fields)
+                        + ' for id = ' + mapping['DT_RowId']))
+            if label not in updated_info:
+                updated_info.append(label)
+        return updated_info
 
     def get_display_name(self, name):
         # get field obj display name from table_name|field_name
