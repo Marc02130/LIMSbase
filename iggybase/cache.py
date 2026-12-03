@@ -58,8 +58,13 @@ class Cache:
                 self.version[obj] = self.VERSION_MIN
             logging.info('Increment version: ' + obj + ' to: ' + str(self.version[obj]))
 
-    def make_key(self, route, role, org_id, dynamic = None, criteria = None):
+    def make_key(self, route, role, org_id, user_id, org_ids, dynamic = None, criteria = None):
+        # data queries are scoped by the caller's full org list (and for the
+        # user table, the caller's own id), not just the current org, so both
+        # must be in the key or one caller's rows are served to another
         key = route + '|' + str(role) + '|' + str(org_id)
+        key += '|u.' + str(user_id)
+        key += '|o.' + ','.join(self.org_scope(org_ids))
         if dynamic:
             key += '|' + dynamic
         if criteria:
@@ -77,6 +82,10 @@ class Cache:
             self.version[obj] = version
             return True
         return False
+
+    @staticmethod
+    def org_scope(org_ids):
+        return tuple(sorted({str(org_id) for org_id in (org_ids or [])}))
 
     @staticmethod
     def lower_list(objs):

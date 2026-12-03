@@ -432,6 +432,22 @@ class RoleAccessControl:
 
         return rec
 
+    def visible_field_names(self, table_object_id, active=1):
+        """Column names of this table that the current role's field roles
+        mark visible. A field with no field role for this role is not visible.
+        """
+        rows = (self.session.query(models.Field.display_name)
+                .join(models.FieldRole,
+                      models.FieldRole.field_id == models.Field.id)
+                .filter(
+                    models.Field.table_object_id == table_object_id,
+                    models.Field.active == active,
+                    models.FieldRole.role_id == self.role.id,
+                    models.FieldRole.active == active,
+                    models.FieldRole.visible == True,  # noqa: E712
+                ).all())
+        return {row.display_name for row in rows}
+
     def get_table(self, table, attr='name', active=1):
         filters = [getattr(models.TableObject, attr) == table,
                    models.TableObject.active == active,

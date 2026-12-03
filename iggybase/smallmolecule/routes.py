@@ -1,17 +1,20 @@
 import os
-from flask_security import login_required
-from flask import abort, request
+from flask_security import login_required, current_user
+from flask import abort, request, send_from_directory
+from werkzeug.exceptions import NotFound
 from iggybase.web_files.decorators import max_body_size, templated
 from iggybase import core
 from iggybase import g_helper
 from iggybase.web_files.page_template import PageTemplate
 from collections import OrderedDict
 from .forms import LipidAnalysisForm
-from .lipid_analysis import LipidAnalysis, LipidTableTooLarge, check_upload_rows
+from .lipid_analysis import (LipidAnalysis, LipidTableTooLarge, ZIP_FILE,
+        check_upload_rows, new_run, run_path, remove_shared_run_files)
 from . import smallmolecule
-from config import Config
 
 MODULE_NAME = 'smallmolecule'
+
+smallmolecule.record_once(lambda state: remove_shared_run_files())
 
 @smallmolecule.route('/')
 @templated()
@@ -59,27 +62,41 @@ def qc(facility_name):
 def lipid_analysis(facility_name):
     form_data = request.form
     form = LipidAnalysisForm()
-    zip_path = None
+    run_id = None
     debug = 'debug' in request.args
     if form.validate_on_submit():
-        root_path = Config.UPLOAD_FOLDER + '/lipid_analysis/'
+        # Count rows before creating the run directory. An over-limit upload
+        # is refused with 413 and no destination file is opened.
         file1 = request.files[form.file1.name]
-        file2 = request.files[form.file2.name]
+        file2 = request.files.get(form.file2.name)
+        uploads = [file1]
+        if file2 and file2.filename:
+            uploads.append(file2)
         try:
-            check_upload_rows([file1, file2])
+            check_upload_rows(uploads)
         except LipidTableTooLarge:
             abort(413)
-        file1_path = root_path + 'file1.txt'
-        file2_path = root_path + 'file2.txt'
+
+        run_id, run_dir = new_run(current_user.id)
+        file1_path = os.path.join(run_dir, 'file1.txt')
         file1.save(file1_path)
-        file2.save(file2_path)
+        saved = [file1_path]
+        file2_path = None
+        if file2 and file2.filename:
+            file2_path = os.path.join(run_dir, 'file2.txt')
+            file2.save(file2_path)
+            saved.append(file2_path)
 
         try:
-            la = LipidAnalysis([file1_path, file2_path])
+            la = LipidAnalysis([file1_path, file2_path], run_dir)
         except LipidTableTooLarge:
-            for path in (file1_path, file2_path):
+            for path in saved:
                 if os.path.exists(path):
                     os.remove(path)
+            try:
+                os.rmdir(run_dir)
+            except OSError:
+                pass
             abort(413)
         la.filter_rows(form.data['retention_time_filter'],
                 form.data['group_pq_filter'],
@@ -91,10 +108,24 @@ def lipid_analysis(facility_name):
         la.remove_columns(form.data['remove_cols'])
         la.normalize(form.data)
         subclass_stats, class_stats = la.calc_class_stats(form.data['class_stats'])
-        zip_path = la.write_results()
+        la.write_results()
 
     context = {'params': {}}
     if debug:
         context['params'] = {'debug': True}
     pt = PageTemplate(MODULE_NAME, 'lipid_analysis', getattr(context, 'page_context', None))
-    return pt.page_template_context(form=form, zip_path=zip_path, **context)
+    return pt.page_template_context(form=form, run_id=run_id, **context)
+
+
+@smallmolecule.route('/lipid_analysis/<run_id>/' + ZIP_FILE)
+@login_required
+def lipid_analysis_download(facility_name, run_id):
+    # Only the caller's own runs directory is ever opened. A direct 404 skips
+    # the metadata error page.
+    path = run_path(current_user.id, run_id)
+    if path is None:
+        return '', 404
+    try:
+        return send_from_directory(path, ZIP_FILE, as_attachment=True)
+    except NotFound:
+        return '', 404

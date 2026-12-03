@@ -1,12 +1,67 @@
 import csv
 import io
 import os
+import re
+import secrets
 import numpy
 import zipfile
 from flask import request
 import flask_excel as excel
 from config import Config
 from collections import OrderedDict
+from iggybase import utilities as util
+
+ZIP_FILE = 'lipid_results.zip'
+_RUN_ID = re.compile(r'[0-9a-f]{32}')
+# Earlier versions wrote every run to these names in the shared directory,
+# where core.file still serves them. Nothing reads them now.
+_SHARED_RUN_FILES = ('file1.txt', 'file2.txt', 'lipid_analysis.csv',
+        'subclass_stats.csv', 'class_stats.csv', ZIP_FILE)
+
+
+def _root_path():
+    return os.path.join(Config.UPLOAD_FOLDER, 'lipid_analysis')
+
+
+def remove_shared_run_files():
+    for name in _SHARED_RUN_FILES:
+        try:
+            os.remove(os.path.join(_root_path(), name))
+        except FileNotFoundError:
+            pass
+
+
+def _user_runs_path(user_id):
+    # Runs sit three levels under the lipid_analysis table directory, so the
+    # core file routes, which serve at most one level below a table, never
+    # reach them even when UPLOAD_FOLDER and FILE_FOLDER are one volume.
+    return os.path.join(_root_path(), 'runs', str(int(user_id)))
+
+
+def new_run(user_id):
+    """Create an empty directory owned by this user and this request.
+
+    Returns (run_id, path). mkdir fails rather than reuse an existing
+    directory, so no earlier run's files are ever written over or served.
+    """
+    user_path = _user_runs_path(user_id)
+    os.makedirs(user_path, mode=0o700, exist_ok=True)
+    run_id = secrets.token_hex(16)
+    path = os.path.join(user_path, run_id)
+    os.mkdir(path, 0o700)
+    return run_id, path
+
+
+def run_path(user_id, run_id):
+    """The directory of run_id for user_id, or None for a malformed id.
+
+    The path is derived only from the caller's own user id, so a run id
+    issued to another user resolves to a directory that does not exist.
+    """
+    if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
+        return None
+    return os.path.join(_user_runs_path(user_id), run_id)
+
 
 
 class LipidTableTooLarge(ValueError):
@@ -50,25 +105,24 @@ def check_upload_rows(uploads):
 
 
 class LipidAnalysis:
-    def __init__ (self, paths):
+    def __init__ (self, paths, run_dir):
         self.paths = paths
         self.area_start = 'Area['
         self.groups = {}
         self.rows = self.get_rows_from_files(self.paths)
         self.debug = ('debug' in request.args)
 
-        # file paths, eventualy these may not be hardcoded
-        self.root_path = Config.UPLOAD_FOLDER + '/lipid_analysis/'
-        lipid_class_file = 'lipidKey.csv'
-        self.lipid_class_path = self.root_path + lipid_class_file
+        # The class key is shared reference data. Every output is written
+        # under this run's own directory.
+        self.lipid_class_path = os.path.join(_root_path(), 'lipidKey.csv')
+        self.root_path = run_dir
         self.lipid_results_file = 'lipid_analysis.csv'
-        self.lipid_results_path = self.root_path + self.lipid_results_file
+        self.lipid_results_path = os.path.join(self.root_path, self.lipid_results_file)
         self.subclass_file = 'subclass_stats.csv'
-        self.subclass_path = self.root_path + self.subclass_file
+        self.subclass_path = os.path.join(self.root_path, self.subclass_file)
         self.class_file = 'class_stats.csv'
-        self.class_path = self.root_path + self.class_file
-        zip_file = 'lipid_results.zip'
-        self.zip_path = self.root_path + zip_file
+        self.class_path = os.path.join(self.root_path, self.class_file)
+        self.zip_path = os.path.join(self.root_path, ZIP_FILE)
 
     def get_rows_from_files(self, paths):
         rows = OrderedDict()
@@ -128,11 +182,13 @@ class LipidAnalysis:
         res = [x for y, x in sorted(self.rows.items(), key=lambda t: t[0].lower())]
         self.write_csv(self.lipid_results_path, self.get_cols(), res)
         # create a zip file for lipids and stats
-        z = zipfile.ZipFile(self.zip_path, "w")
-        z.write(self.lipid_results_path, self.lipid_results_file)
-        z.write(self.subclass_path, self.subclass_file)
-        z.write(self.class_path, self.class_file)
-        z.close
+        with zipfile.ZipFile(self.zip_path, "w") as z:
+            for path, name in ((self.lipid_results_path, self.lipid_results_file),
+                    (self.subclass_path, self.subclass_file),
+                    (self.class_path, self.class_file)):
+                # write_csv skips empty results
+                if os.path.isfile(path):
+                    z.write(path, name)
         return self.zip_path
 
     def write_csv(self, path, cols, rows):
@@ -142,8 +198,11 @@ class LipidAnalysis:
                 os.makedirs(self.root_path)
             with open(path,'w') as c:
                 w = csv.DictWriter(c, cols)
-                w.writeheader()
-                w.writerows(rows)
+                w.writerow({col: util.spreadsheet_safe(col) for col in cols})
+                w.writerows(
+                    {key: util.spreadsheet_safe(val) for key, val in row.items()}
+                    for row in rows
+                )
                 success = True
         return success
 

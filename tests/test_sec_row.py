@@ -269,6 +269,40 @@ def _seed_world(app):
         # secret has a table row and no role, so has_access fails closed.
         assert secret.name == "secret_table"
 
+        # Only columns this role's field roles mark visible are returned.
+        org_name = db_session.query(models.Field).filter_by(
+            table_object_id=organization_table.id, display_name="name"
+        ).first()
+        if org_name is None:
+            org_name = _add(
+                models.Field,
+                name="organization-name",
+                active=True,
+                organization_id=root.id,
+                display_name="name",
+                table_object_id=organization_table.id,
+                data_type_id=INTEGER_TYPE_ID,
+                primary_key=False,
+                unique=False,
+                default="",
+            )
+        amount = db_session.query(models.Field).filter_by(name="price-amount").one()
+        db_session.flush()
+        for field in (org_name, amount):
+            _add(
+                models.FieldRole,
+                name="fr-" + field.name,
+                active=True,
+                organization_id=root.id,
+                role_id=role.id,
+                field_id=field.id,
+                display_name=field.display_name,
+                visible=True,
+                search_field=False,
+                required=False,
+                order=1,
+            )
+
         import iggybase.models as dynamic
         visible_price = dynamic.PriceList(
             name="visible-price",
