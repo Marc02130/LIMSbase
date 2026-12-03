@@ -369,7 +369,7 @@ Org resolution:
 3. Walk each org up to `facility.root_organization_id`, recording depth.
 4. Pick `current_org_id` as the “lowest” (numerically smallest level) user org that is not the user’s own `organization_id`. The code itself has a TODO: it is unclear whether this should be `level.id` or `level.order`.
 5. Recursively collect descendant orgs (only descending through orgs that themselves have children, via a precomputed parent-id set).
-6. Cache `{current_org_id, org_ids}` in `session['org_id']` unless `?set_orgs` is present.
+6. Repeat steps 1–5 on every request from current `user_organization` and `organization` rows. `session['org_id']` records the result and the user id it was resolved for, but only that user id is read back, and only for an admin who used `change_user` and is still allowed to act as that user.
 
 This logic is the most complicated part of the request path and is acknowledged as confusing in-source. It also issues a query per ancestor while walking to root (`print` of every org id is still in the walk).
 

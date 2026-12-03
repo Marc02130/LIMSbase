@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError, DataError, SQLAlchemyError, NoForeign
 from sqlalchemy.orm.exc import NoResultFound
 from iggybase.admin import models
 from iggybase import utilities as util
+from iggybase import g_helper
 from sqlalchemy.orm import aliased, defer
 from sqlalchemy.dialects import mysql
 import json
@@ -20,53 +21,66 @@ class OrganizationAccessControl:
         self.session = g.db_session
         self.org_ids = self.get_default_org_ids()
         if (g.user is not None and not g.user.is_anonymous):
-            self.set_user(g.user.id)
+            self.set_user(self.get_session_org_user_id())
         else:
             self.user = None
         current = time.time()
 
+    def get_session_org_user_id(self):
+        # change_user lets an admin work in another user's organizations. The
+        # session records only whose organizations to use, and the caller must
+        # still be allowed to act as that user on this request.
+        org_user_id = (session.get('org_id') or {}).get('user_id')
+        if org_user_id is not None and org_user_id != g.user.id:
+            rac = g_helper.get_role_access_control()
+            if (rac.facility is not None and rac.caller_is_admin()
+                    and rac.change_user(org_user_id)):
+                return org_user_id
+        return g.user.id
+
     def set_user(self, user_id):
+        # Organizations are resolved from current membership on every request.
+        # The org ids written to the session below are a record of this
+        # resolution and are never read back; a reused copy would outlive a
+        # membership or group that has since been deactivated or removed.
         start = time.time()
-        filters = util.get_filters()
-        if 'set_orgs' not in filters and 'org_id' in session and session['org_id']:
-            self.current_org_id = session['org_id']['current_org_id']
-            self.org_ids.extend(session['org_id']['org_ids'])
-            print('in session')
-        else:
-            print('not in session')
-            self.user =  self.session.query(models.User).filter_by(id=user_id).first()
-            # must distinguish user level orgs from group level org ids
-            facility_root_org_id = session['root_org_id']
-            query = self.session.query(models.Organization.parent_id.distinct().label('parent_id'))
-            self.parent_orgs = [row.parent_id for row in query.all()]
-            # TODO: rethink this, the level logic is very confusing
-            user_orgs = (self.session.query(models.UserOrganization, models.Organization)
-            .join(models.Organization,
-                models.UserOrganization.user_organization_id ==
-                models.Organization.id)
-            .filter(
-                models.UserOrganization.active == 1,
-                models.Organization.active == 1,
-                models.UserOrganization.user_id == self.user.id).all())
-            facility_orgs = {}
+        self.user =  self.session.query(models.User).filter_by(id=user_id).first()
+        # must distinguish user level orgs from group level org ids
+        rac = g_helper.get_role_access_control()
+        facility_root_org_id = getattr(rac.facility, 'root_organization_id', None)
+        query = self.session.query(models.Organization.parent_id.distinct().label('parent_id'))
+        self.parent_orgs = [row.parent_id for row in query.all()]
+        # TODO: rethink this, the level logic is very confusing
+        user_orgs = (self.session.query(models.UserOrganization, models.Organization)
+        .join(models.Organization,
+            models.UserOrganization.user_organization_id ==
+            models.Organization.id)
+        .filter(
+            models.UserOrganization.active == 1,
+            models.Organization.active == 1,
+            models.UserOrganization.user_id == self.user.id).all())
+        facility_orgs = {}
+        if facility_root_org_id is not None:
             for user_org in user_orgs:
                 level = self.get_facility_orgs(user_org.Organization, facility_root_org_id, 0)
                 if level is not None:
                     facility_orgs[user_org.Organization.id] = level
-            current = time.time()
-            print('facs: ' + str(current - start))
-            self.current_org_id = None
-            self.org_ids = self.get_default_org_ids()
-            min_level = None
-            for user_org, level in facility_orgs.items():
-                # levels are ordered from high to low, hightest has order = 1
-                if min_level is None or (level < min_level and user_org != self.user.organization_id):
-                    # TODO: do we really want min level.id or do we want the lowest
-                    # level.order
-                    min_level = level
-                    self.current_org_id = user_org
-                self.get_child_organization(user_org)
-            session['org_id'] = {'current_org_id': self.current_org_id, 'org_ids': self.org_ids}
+        current = time.time()
+        print('facs: ' + str(current - start))
+        self.current_org_id = None
+        self.org_ids = self.get_default_org_ids()
+        min_level = None
+        for user_org, level in facility_orgs.items():
+            # levels are ordered from high to low, hightest has order = 1
+            if min_level is None or (level < min_level and user_org != self.user.organization_id):
+                # TODO: do we really want min level.id or do we want the lowest
+                # level.order
+                min_level = level
+                self.current_org_id = user_org
+            self.get_child_organization(user_org)
+        session['org_id'] = {'user_id': self.user.id,
+                             'current_org_id': self.current_org_id,
+                             'org_ids': self.org_ids}
         current = time.time()
         print('oac init: ' + str(current - start))
         return (self.org_ids != [])
