@@ -222,22 +222,62 @@ class OrganizationAccessControl:
             item = select_list_items[0]
         return item
 
+    def org_scope(self, table_model, table_name):
+        # Rows of table_name the caller may reference: an organization the
+        # caller belongs to, the caller's own user row, or a row owned by one
+        # of those organizations. An empty org_ids must match nothing; IN ()
+        # is not valid SQL.
+        table_name = table_name.lower()
+        if table_name == 'organization':
+            org_column = getattr(table_model, 'id')
+        else:
+            org_column = getattr(table_model, 'organization_id')
+        if self.org_ids:
+            scope = org_column.in_(tuple(self.org_ids))
+        else:
+            scope = false()
+        if (table_name == 'user' and g.user is not None
+                and not g.user.is_anonymous):
+            scope = or_(scope, getattr(table_model, 'id') == g.user.id)
+        return scope
+
+    def get_foreign_key_row(self, table_name, params):
+        # Foreign-key values are resolved only inside org_scope, so a saved
+        # id always names a row the caller could have picked.
+        table_object = util.get_table(table_name)
+
+        criteria = [self.org_scope(table_object, table_name)]
+        for key, value in params.items():
+            criteria.append(getattr(table_object, key) == value)
+
+        return self.session.query(table_object).filter(*criteria).first()
+
+    def get_foreign_key_fields(self, table_name, field_names):
+        table_object = (self.session.query(models.TableObject)
+                        .filter(models.TableObject.name == table_name).first())
+        if table_object is None or not field_names:
+            return {}
+
+        table_ids = [table_object.id]
+        if table_object.extends_table_object_id:
+            table_ids.append(table_object.extends_table_object_id)
+
+        fields = (self.session.query(models.Field)
+                  .filter(models.Field.table_object_id.in_(table_ids),
+                          models.Field.display_name.in_(list(field_names)),
+                          models.Field.foreign_key_table_object_id != None).all())
+        return {field.display_name: field for field in fields}
+
     def get_foreign_key_data(self, fk_table_data, fk_field_data, params=None):
         # logging.info(fk_table_data)
         # logging.info(fk_field_data)
         results = [(-99, '')]
         if fk_field_data is not None:
             fk_table_object = util.get_table(fk_table_data.name)
-            if fk_table_data.name == 'oganization':
-                filters = [
-                    getattr(fk_table_object, 'id').in_(self.org_ids),
-                    getattr(fk_table_object, 'active') == 1
-                ]
-            else:
-                filters = [
-                    getattr(fk_table_object, 'organization_id').in_(self.org_ids),
-                    getattr(fk_table_object, 'active') == 1
-                ]
+            filters = [
+                self.org_scope(fk_table_object, fk_table_data.name),
+                getattr(fk_table_object, 'active') == 1
+            ]
 
             if params is None:
                 rows = self.session.query(getattr(fk_table_object, 'id'),
@@ -302,7 +342,10 @@ class OrganizationAccessControl:
                     aliases[alias_name] = aliased(table_model, name = alias_name)
                     outer_joins.append((
                         aliases[alias_name],
-                        getattr(fk_table_model, field.Field.display_name) == aliases[alias_name].id
+                        and_(
+                            getattr(fk_table_model, field.Field.display_name) == aliases[alias_name].id,
+                            self.org_scope(aliases[alias_name], table_name)
+                        )
                     ))
                     join_type = 'outer'
                 col = getattr(aliases[alias_name],
@@ -367,8 +410,8 @@ class OrganizationAccessControl:
                 # add any criteria to the where
                 wheres.extend(crit_where)
         id_cols = []
-        # add organization id checks on all tables, does not include fk tables,
-        # or outer join tables
+        # add organization id checks on all tables, fk tables are scoped in
+        # their join condition, other outer join tables are not checked
         for table_model in tables:
             # add a row id that is the id of the first table named
             id_table_name = table_model.__table__.name.lower()
@@ -639,6 +682,20 @@ class OrganizationAccessControl:
     def update_rows(self, table, updates, ids):
         ids.sort()
         table_model = util.get_table(table)
+
+        updates = dict(updates)
+        fk_fields = self.get_foreign_key_fields(table, updates.keys())
+        for col, field in fk_fields.items():
+            if updates[col] is None:
+                continue
+            try:
+                fk_id = int(updates[col])
+            except (TypeError, ValueError):
+                return []
+            fk_row = self.get_foreign_key_row(field.fk_table_object.name, {'id': fk_id})
+            if fk_row is None:
+                return []
+            updates[col] = fk_row.id
 
         filters = [
                 table_model.id.in_(ids),

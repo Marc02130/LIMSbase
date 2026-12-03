@@ -373,20 +373,21 @@ class InstanceData():
     def set_foreign_key_field_value(self, field_name, field_value):
         try:
             field_value = int(field_value)
-            fk_record = self.oac.get_row(self.columns[field_name].fk_table_object.name, {'id': field_value})
+            fk_record = self.oac.get_foreign_key_row(self.columns[field_name].fk_table_object.name,
+                                                     {'id': field_value})
             # crude error throwing for no record found
             fk_record.id
         except:
             if self.columns[field_name].fk_table_object.name == 'field':
-                fk_record = self.oac.get_row(self.columns[field_name].fk_table_object.name,
+                fk_record = self.oac.get_foreign_key_row(self.columns[field_name].fk_table_object.name,
                                         {self.foreign_keys[field_name].display_name: field_value,
                                          'table_object_id': self.columns[field_name].fk_table_object.id})
             elif self.columns[field_name].fk_table_object.name == 'select_list':
-                fk_record = self.oac.get_row(self.columns[field_name].fk_table_object.name,
+                fk_record = self.oac.get_foreign_key_row(self.columns[field_name].fk_table_object.name,
                                         {self.foreign_keys[field_name].display_name: field_value,
                                          'select_list_id': self.columns[field_name].select_list_id})
             else:
-                fk_record = self.oac.get_row(self.columns[field_name].fk_table_object.name,
+                fk_record = self.oac.get_foreign_key_row(self.columns[field_name].fk_table_object.name,
                                         {self.foreign_keys_display[field_name].display_name: field_value})
 
         if fk_record:
