@@ -1,4 +1,5 @@
 from flask import abort, request, current_app
+from markupsafe import Markup
 from collections import OrderedDict
 from importlib import import_module
 from dateutil.relativedelta import relativedelta
@@ -148,22 +149,28 @@ def zero_pad(num, length):
     ret += num_str
     return ret
 
+_BUTTON_ATTRIBUTES = ('value', 'id', 'name', 'type', 'context', 'class')
+
+
 def html_buttons(buttons):
-    html = ''
+    html = Markup('')
     for button in buttons:
         if button:
             html += html_button(button)
     return html
 
 def html_button(button):
-    html = ('<input value="' + button['value'] + '"'
-    + ' id="' + button['id'] + '"'
-    + ' name="' + button['name'] + '"'
-    + ' type="' + button['type'] + '"'
-    + ' context="' + button['context'] + '"'
-    + ' class="' + button['class'] + '"'
-    + ' ' + button['special_props'] + '>')
-    return html
+    """Input tag for a button dict.
+
+    Every attribute value is escaped. special_props is written as markup only
+    when it is already Markup, meaning whoever built it escaped the values in
+    it. A plain string is escaped like the other values.
+    """
+    attributes = Markup('').join(
+        Markup(' {}="{}"').format(attr, button[attr] or '')
+        for attr in _BUTTON_ATTRIBUTES
+    )
+    return Markup('<input{} {}>').format(attributes, button['special_props'] or '')
 
 class DictObject(dict):
     def __init__(self, dict):

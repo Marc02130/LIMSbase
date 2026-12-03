@@ -365,6 +365,16 @@ class RoleAccessControl:
         else:
             return [(res.id, res)] + self.page_form_ancestors(res.parent_id, active)
 
+    def page_form_context_names(self, names, active=1):
+        """The subset of names that are active page form contexts."""
+        if not names:
+            return set()
+        rows = (self.session.query(models.PageFormContext.name)
+                .filter(models.PageFormContext.name.in_(names),
+                        models.PageFormContext.active == active)
+                .all())
+        return {row.name for row in rows}
+
     def page_form_buttons(self, page_form_ids, page_context, table_object_id = None, active=1):
         page_form_buttons = {'top': [], 'bottom': []}
         filters = [
