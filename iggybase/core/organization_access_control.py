@@ -36,7 +36,10 @@ class OrganizationAccessControl:
             print('not in session')
             self.user =  self.session.query(models.User).filter_by(id=user_id).first()
             # must distinguish user level orgs from group level org ids
-            facility_root_org_id = session['root_org_id']
+            facility_root_org_id = session.get('root_org_id')
+            if facility_root_org_id is None:
+                # no active role, so no facility to scope organizations to
+                return False
             query = self.session.query(models.Organization.parent_id.distinct().label('parent_id'))
             self.parent_orgs = [row.parent_id for row in query.all()]
             # TODO: rethink this, the level logic is very confusing

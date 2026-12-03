@@ -20,25 +20,24 @@ class RoleAccessControl:
         if (g.user is not None and not g.user.is_anonymous):
             self.user = self.session.query(models.User).filter_by(id=g.user.id).first()
 
-            if self.user.current_user_role_id is None:
-                role_data = (self.session.query(models.Role, models.UserRole)
-                             .join(models.UserRole)
-                             .filter(models.UserRole.user_id==self.user.id).first())
-
-                if role_data is None:
-                    self.user = None
-                    self.role = None
+            stored_id = self.user.current_user_role_id
+            membership = None
+            if stored_id is not None:
+                membership = (self.active_memberships()
+                              .filter(models.UserRole.id == stored_id).first())
+            if membership is None:
+                membership = self.fallback_membership(stored_id)
+                if membership is None:
+                    self.clear_role()
                     return
-
-                self.user.current_user_role_id =  role_data.UserRole.id
+                self.user.current_user_role_id = membership.UserRole.id
                 self.session.add(self.user)
                 self.session.commit()
-                self.role = role_data.Role
-            else:
-                self.role = (self.session.query(models.Role)
-                             .join(models.UserRole)
-                             .filter(models.UserRole.id==self.user.current_user_role_id).first())
+                # org scope was computed for the previous role's facility
+                session.pop('org_id', None)
 
+            self.user_role = membership.UserRole
+            self.role = membership.Role
             g.role_id = self.role.id
             facility_res = (self.session.query(models.Facility, models.Role,
                                                models.Level)
@@ -48,9 +47,11 @@ class RoleAccessControl:
                                   models.UserRole.role_id == models.Role.id)
                             .join(models.Level,
                                   models.Level.id == models.Role.level_id)
-                            .filter(models.UserRole.user_id ==
-                                    self.user.id).order_by(models.Facility.id,
-                                                           models.Level.order).all())
+                            .filter(models.UserRole.user_id == self.user.id,
+                                    models.UserRole.active == 1,
+                                    models.Role.active == 1)
+                            .order_by(models.Facility.id,
+                                      models.Level.order).all())
 
             self.facilities = {}
             self.facility = None
@@ -65,20 +66,63 @@ class RoleAccessControl:
                     session['root_org_id'] = fac.Facility.root_organization_id
             # if set_routes is a url param then set_routes
             filters = util.get_filters()
-            if 'set_routes' not in filters and 'routes' in session and session['routes']:
+            if ('set_routes' not in filters and session.get('routes')
+                    and session.get('routes_role_id') == self.role.id):
                 self.routes = session['routes']
             else:
                 self.set_routes()
                 logging.info('routes set for user: ' + self.user.name + ' routes: ' + json.dumps(self.routes))
         else:
             self.user = None
+            self.user_role = None
             self.role = None
             self.routes = []
+            self.facilities = {}
             self.level_id = None
             self.facility = None
 
     def __del__(self):
         self.session.rollback()
+
+    def active_memberships(self):
+        """(UserRole, Role) rows of the current user where both are active."""
+        return (self.session.query(models.UserRole, models.Role)
+                .join(models.Role, models.UserRole.role_id == models.Role.id)
+                .filter(models.UserRole.user_id == self.user.id,
+                        models.UserRole.active == 1,
+                        models.Role.active == 1)
+                .order_by(models.UserRole.id))
+
+    def fallback_membership(self, stored_id):
+        """An active membership to use when the stored one is unset or not
+        usable. Prefers the facility of the stored membership."""
+        memberships = self.active_memberships().all()
+        if not memberships:
+            return None
+        if stored_id is not None:
+            previous = (self.session.query(models.Role.facility_id)
+                        .join(models.UserRole,
+                              models.UserRole.role_id == models.Role.id)
+                        .filter(models.UserRole.id == stored_id,
+                                models.UserRole.user_id == self.user.id)
+                        .first())
+            if previous is not None:
+                for membership in memberships:
+                    if membership.Role.facility_id == previous.facility_id:
+                        return membership
+        return memberships[0]
+
+    def clear_role(self):
+        """No active membership: the account gets no role, routes or facility."""
+        self.user = None
+        self.user_role = None
+        self.role = None
+        self.routes = {}
+        self.facilities = {}
+        self.level_id = None
+        self.facility = None
+        for key in ('routes', 'routes_role_id', 'root_org_id', 'org_id'):
+            session.pop(key, None)
 
     def table_queries(self, route, table_name=None, active=1):
         """Get the table queries
@@ -263,6 +307,7 @@ class RoleAccessControl:
                 args = rules[endpoint]
             self.routes[endpoint] = args
         session['routes'] = self.routes
+        session['routes_role_id'] = self.role.id
 
     def route_access(self, route):
         module = route[1]
@@ -378,6 +423,8 @@ class RoleAccessControl:
 
     def page_form_buttons(self, page_form_ids, page_context, table_object_id = None, active=1):
         page_form_buttons = {'top': [], 'bottom': []}
+        if self.role is None:
+            return page_form_buttons
         filters = [
                 models.PageFormButtonRole.role_id == self.role.id,
                 models.PageFormButton.active == active,
@@ -526,6 +573,8 @@ class RoleAccessControl:
             abort(403)
 
     def get_menu_items(self, parent_id, active=1):
+        if self.role is None:
+            return []
         items = (self.session.query(models.Menu, models.Route, models.MenuRole, models.Module)
                  .join(models.MenuRole, models.MenuRole.menu_id==models.Menu.id)
                  .outerjoin(models.Route, models.Menu.route_id==models.Route.id)
@@ -545,25 +594,29 @@ class RoleAccessControl:
         # check that the logged in user has permission for that role
         if self.user is None:
             return False
-        user_role = self.session.query(models.UserRole, models.Role). \
-            join(models.Role). \
-            filter(models.UserRole.role_id == role_id). \
-            filter(models.UserRole.user_id == self.user.id).first()
-        if user_role.UserRole:
-            facility = self.session.query(models.Facility).filter_by(id=user_role.Role.facility_id).first()
-            self.user.current_user_role_id = user_role.UserRole.id
-            self.role = (self.session.query(models.Role).filter(models.Role.id == role_id).first())
-            self.session.commit()
-            # remove orgs from session because current_org_id is facility
-            if self.facility.name != facility.name and 'org_id' in session:
-                session.pop('org_id')
-            # renew the facility and routes
-            self.__init__()
-            self.set_routes()
-
-            return facility.name
-        else:
+        membership = (self.active_memberships()
+                      .filter(models.UserRole.role_id == role_id).first())
+        if membership is None:
             return False
+        facility = self.session.query(models.Facility).filter_by(id=membership.Role.facility_id).first()
+        if facility is None:
+            return False
+        membership_id = membership.UserRole.id
+        self.user.current_user_role_id = membership_id
+        self.role = membership.Role
+        self.session.commit()
+        # remove orgs from session because current_org_id is facility
+        if (self.facility is None or self.facility.name != facility.name) and 'org_id' in session:
+            session.pop('org_id')
+        # renew the facility and routes
+        self.__init__()
+        # the reload re-checks the stored membership; refuse if it is no
+        # longer the one approved above
+        if self.user_role is None or self.user_role.id != membership_id:
+            return False
+        self.set_routes()
+
+        return facility.name
 
     def caller_is_admin(self):
         """True only when the current role's level name strips to admin."""
@@ -581,7 +634,10 @@ class RoleAccessControl:
 
         user = self.session.query(models.UserRole, models.User). \
             join(models.User, models.UserRole.user_id == models.User.id). \
+            join(models.Role, models.UserRole.role_id == models.Role.id). \
             filter(models.UserRole.role_id.in_(self.facilities[self.facility.name]['roles'])). \
+            filter(models.UserRole.active == 1, models.Role.active == 1). \
+            filter(models.User.active == 1). \
             filter(models.User.id == user_id).first()
         return user
 
@@ -746,6 +802,8 @@ class RoleAccessControl:
         return rec is None
 
     def is_current_facility(self, facility):
+        if self.role is None or self.role.role_facility is None:
+            return False
         if self.role.role_facility.name == facility:
             return True
         return False
