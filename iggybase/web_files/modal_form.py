@@ -6,6 +6,16 @@ import json
 import logging
 
 
+def _text(value):
+    return str(escape(value))
+
+
+def _json(value):
+    # Served as JSON; encoding angle brackets keeps a directly opened response
+    # from parsing as markup even if a browser treats it as HTML.
+    return json.dumps(value).replace('<', '\\u003c').replace('>', '\\u003e')
+
+
 class ModalForm():
     def __init__(self, search_vals):
         self.search_vals = search_vals
@@ -88,8 +98,7 @@ class ModalForm():
         modal_html = '<table class="table-sm table-striped"><tr>'
 
         for field in fields:
-            heading = escape(field.replace("_", " ").title())
-            modal_html += '<th>' + str(heading) + '</th>'
+            modal_html += '<th>' + _text(field.replace("_", " ").title()) + '</th>'
 
 
         modal_html += '</tr>'
@@ -102,11 +111,11 @@ class ModalForm():
                     res = getattr(row, field) if field in readable else None
                     if field == search_field:
                         results.append([1, format(res), row.id])
-                        modal_html += ('<td><input luid="' + input_id + '"class="search-results" type="button" ' +
-                                       'val_id="' + str(row.id) + '" value="' + format(res) + '"></input></td>')
+                        modal_html += ('<td><input luid="' + _text(input_id) + '" class="search-results" type="button" ' +
+                                       'val_id="' + _text(row.id) + '" value="' + _text(format(res)) + '"></input></td>')
                     else:
                         if res is not None:
-                            modal_html += '<td>' + format(res) + '</td>'
+                            modal_html += '<td>' + _text(format(res)) + '</td>'
                         else:
                             modal_html += '<td></td>'
 
@@ -120,9 +129,9 @@ class ModalForm():
         # logging.info(results)
 
         if len(results) == 1 and not modal_open:
-            return json.dumps(results[0])
+            return _json(results[0])
         else:
-            return json.dumps(modal_html)
+            return _json(modal_html)
 
     def search_form(self):
         criteria = {'display_name': self.search_vals['display_name']}
@@ -130,13 +139,13 @@ class ModalForm():
         fc.set_fk_fields()
         modal_html = '<div class="modal-header">'
         modal_html += '<button type="button" class="close_modal">&times;</button>'
-        modal_html += ('<h4 class="modal-title">' + self.search_vals['table_name'].replace("_", " ").title() +
+        modal_html += ('<h4 class="modal-title">' + _text(self.search_vals['table_name'].replace("_", " ").title()) +
                        ' Search</h4>')
         modal_html += '</div>'
         modal_html += '<div id="search_body" class="search-body">'
         modal_html += '<input id="modal_search_table" value="' + \
-                      fc.fields[self.search_vals['field_key']].FK_TableObject.name + '" type="hidden">'
-        modal_html += '<input id="modal_input_id" value="' + self.search_vals['input_id'] + '" type="hidden">'
+                      _text(fc.fields[self.search_vals['field_key']].FK_TableObject.name) + '" type="hidden">'
+        modal_html += '<input id="modal_input_id" value="' + _text(self.search_vals['input_id']) + '" type="hidden">'
         modal_html += '<p>All search inputs can use partial values</p>'
         modal_html += '<table>'
         field = fc.fields[self.search_vals['field_key']]
@@ -151,20 +160,20 @@ class ModalForm():
         fields = []
         for row in search_fc.get_search_fields():
             fields.append(row.Field.id);
-            modal_html += '<tr><td><label>' + row.display_name + '</label></td>'
+            modal_html += '<tr><td><label>' + _text(row.display_name) + '</label></td>'
             # logging.info('row.Field.id: ' + str(row.Field.id))
             if row.Field.id == field.FK_Field.id:
-                modal_html += ('<td><input id="search_' + row.Field.display_name + '" value="' +
-                               self.search_vals['value'] + '"></input></td></tr>')
+                modal_html += ('<td><input id="search_' + _text(row.Field.display_name) + '" value="' +
+                               _text(self.search_vals['value']) + '"></input></td></tr>')
             else:
-                modal_html += '<td><input id="search_' + row.Field.display_name + '"></input></td></tr>'
+                modal_html += '<td><input id="search_' + _text(row.Field.display_name) + '"></input></td></tr>'
 
         if field.Field.foreign_key_display and field.Field.foreign_key_display not in fields:
             search_field_object = search_fc.fields_by_id[(field.Field.foreign_key_table_object_id,
                                                           field.Field.foreign_key_display)]
-            modal_html += ('<tr><td><label>' + search_field_object.display_name + '</label></td>')
-            modal_html += ('<td><input id="search_' + search_field_object.Field.display_name + '" value="' +
-                           self.search_vals['value'] + '"></input></td></tr>')
+            modal_html += ('<tr><td><label>' + _text(search_field_object.display_name) + '</label></td>')
+            modal_html += ('<td><input id="search_' + _text(search_field_object.Field.display_name) + '" value="' +
+                           _text(self.search_vals['value']) + '"></input></td></tr>')
 
         modal_html += '</table>'
         modal_html += '<div id="modal_top_buttons" class="modal-top-buttons"></div>'
