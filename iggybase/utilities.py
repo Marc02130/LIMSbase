@@ -68,18 +68,33 @@ def get_table(table, attr = 'name'):
     return table_object
 
 
-def column_values(row, fields):
-    """Values for requested names that are columns of this row.
+# Password hashes and Flask-Security login/token secrets. Never returned for a
+# caller-supplied field list, even when a field role marks them visible.
+CREDENTIAL_COLUMNS = frozenset((
+    'password',
+    'fs_uniquifier',
+    'fs_token_uniquifier',
+    'fs_webauthn_user_handle',
+    'tf_totp_secret',
+    'us_totp_secrets',
+    'mf_recovery_codes',
+))
 
-    Names that are not columns are omitted, including relationships and
-    other attributes on the mapped instance.
+
+def column_values(row, fields, visible):
+    """Values for requested names that are columns of this row and in visible.
+
+    visible is the set of column names the caller's role may see. Names that
+    are not columns are omitted, including relationships and other attributes
+    on the mapped instance. Credential columns are always omitted.
     """
-    if row is None or not fields:
+    if row is None or not fields or not visible:
         return {}
     columns = row.__table__.columns
     values = {}
     for field in fields:
-        if isinstance(field, str) and field in columns:
+        if (isinstance(field, str) and field in columns
+                and field in visible and field not in CREDENTIAL_COLUMNS):
             values[field] = str(getattr(row, field))
     return values
 
