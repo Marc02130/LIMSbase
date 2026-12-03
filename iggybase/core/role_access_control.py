@@ -432,6 +432,18 @@ class RoleAccessControl:
 
         return rec
 
+    def field_role(self, table_name, field_name, active=1):
+        """The current role's FieldRole for table_name.field_name, or None."""
+        return (self.session.query(models.FieldRole).
+                join(models.Field, models.Field.id == models.FieldRole.field_id).
+                join(models.TableObject, models.TableObject.id == models.Field.table_object_id).
+                filter(models.FieldRole.role_id == self.role.id,
+                       models.FieldRole.active == active,
+                       models.Field.active == active,
+                       models.TableObject.active == active,
+                       models.TableObject.name == table_name,
+                       models.Field.display_name == field_name).first())
+
     def get_table(self, table, attr='name', active=1):
         filters = [getattr(models.TableObject, attr) == table,
                    models.TableObject.active == active,

@@ -22,6 +22,7 @@ from iggybase.web_files.modal_form import ModalForm
 from iggybase.web_files.page_template import PageTemplate
 from . import core
 from .action_allowlist import import_step_routes
+from .instance_data import field_role_allows_write
 from .table_query import html_anchor
 from .table_query_collection import TableQueryCollection
 from .work_item_group import WorkItemGroup
@@ -116,11 +117,40 @@ def summary_download(facility_name, table_name):
     csv = excel.make_response_from_array(tq.results, 'csv')
     return csv
 
+def _bulk_updates_allowed(updates):
+    """True when the role may write every posted column on existing rows.
+
+    The same field role rule as form saves applies. organization_id may only
+    name one of the caller's organizations.
+    """
+    if not isinstance(updates, dict):
+        return False
+    rac = g_helper.get_role_access_control()
+    oac = g_helper.get_org_access_control()
+    for tbl, col_updates in updates.items():
+        if not isinstance(col_updates, dict):
+            return False
+        for col, val in col_updates.items():
+            if col in ('id', 'name', 'date_created', 'last_modified'):
+                return False
+            if not field_role_allows_write(rac.field_role(tbl, col), False):
+                return False
+            if col == 'organization_id':
+                try:
+                    if int(val) not in oac.org_ids:
+                        return False
+                except (TypeError, ValueError):
+                    return False
+    return True
+
+
 @core.route('/update_table_rows/<table_name>', methods=['GET', 'POST'])
 @login_required
 def update_table_rows(facility_name, table_name):
     # TODO: protect this by checking the rows ageninst org_ids
     updates = request.json['updates']
+    if not _bulk_updates_allowed(updates):
+        return json.dumps({'updated': []}), 403
     message_fields = request.json['message_fields']
     criteria = {}
     tables = {}
