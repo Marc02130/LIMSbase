@@ -15,6 +15,33 @@ MODULE = 1
 ROUTE = 2
 DYNAMIC = 3
 
+# Spreadsheets run a cell whose text starts with one of these as a formula,
+# including the full-width forms and after leading whitespace.
+_FORMULA_START = ('=', '+', '-', '@', '\uff1d', '\uff0b', '\uff0d', '\uff20')
+_NUMBER = re.compile(r'[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?')
+
+
+def spreadsheet_safe(value):
+    """A CSV cell value a spreadsheet shows as text rather than running.
+
+    Text that would start a formula gets a leading single quote. A plain
+    number such as -1.5 is not a formula and is left as is, as are values
+    that are not text.
+    """
+    if not isinstance(value, str):
+        return value
+    text = str.__str__(value)
+    stripped = text.lstrip()
+    if _NUMBER.fullmatch(stripped):
+        return value
+    if stripped[:1] in _FORMULA_START:
+        return "'" + text
+    return value
+
+
+def spreadsheet_safe_row(row):
+    return [spreadsheet_safe(cell) for cell in row]
+
 
 def get_column(module, table_name, display_name):
     table_model = get_table(table_name)

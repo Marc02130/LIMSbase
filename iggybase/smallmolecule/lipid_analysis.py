@@ -6,6 +6,7 @@ from flask import request
 import flask_excel as excel
 from config import Config
 from collections import OrderedDict
+from iggybase import utilities as util
 
 class LipidAnalysis:
     def __init__ (self, paths):
@@ -94,8 +95,11 @@ class LipidAnalysis:
                 os.makedirs(self.root_path)
             with open(path,'w') as c:
                 w = csv.DictWriter(c, cols)
-                w.writeheader()
-                w.writerows(rows)
+                w.writerow({col: util.spreadsheet_safe(col) for col in cols})
+                w.writerows(
+                    {key: util.spreadsheet_safe(val) for key, val in row.items()}
+                    for row in rows
+                )
                 success = True
         return success
 
