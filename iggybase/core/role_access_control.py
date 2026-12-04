@@ -20,7 +20,16 @@ class RoleAccessControl:
         if (g.user is not None and not g.user.is_anonymous):
             self.user = self.session.query(models.User).filter_by(id=g.user.id).first()
 
-            if self.user.current_user_role_id is None:
+            # current_user_role_id is a plain column on the user row. Only a
+            # membership that belongs to this user may supply the role.
+            self.role = None
+            if self.user.current_user_role_id is not None:
+                self.role = (self.session.query(models.Role)
+                             .join(models.UserRole)
+                             .filter(models.UserRole.id==self.user.current_user_role_id,
+                                     models.UserRole.user_id==self.user.id).first())
+
+            if self.role is None:
                 role_data = (self.session.query(models.Role, models.UserRole)
                              .join(models.UserRole)
                              .filter(models.UserRole.user_id==self.user.id).first())
@@ -34,10 +43,6 @@ class RoleAccessControl:
                 self.session.add(self.user)
                 self.session.commit()
                 self.role = role_data.Role
-            else:
-                self.role = (self.session.query(models.Role)
-                             .join(models.UserRole)
-                             .filter(models.UserRole.id==self.user.current_user_role_id).first())
 
             g.role_id = self.role.id
             facility_res = (self.session.query(models.Facility, models.Role,
