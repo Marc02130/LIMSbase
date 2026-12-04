@@ -48,6 +48,9 @@ class OrganizationAccessControl:
         # must distinguish user level orgs from group level org ids
         rac = g_helper.get_role_access_control()
         facility_root_org_id = getattr(rac.facility, 'root_organization_id', None)
+        if facility_root_org_id is None:
+            # no active role, so no facility to scope organizations to
+            return False
         query = self.session.query(models.Organization.parent_id.distinct().label('parent_id'))
         self.parent_orgs = [row.parent_id for row in query.all()]
         # TODO: rethink this, the level logic is very confusing
@@ -60,11 +63,10 @@ class OrganizationAccessControl:
             models.Organization.active == 1,
             models.UserOrganization.user_id == self.user.id).all())
         facility_orgs = {}
-        if facility_root_org_id is not None:
-            for user_org in user_orgs:
-                level = self.get_facility_orgs(user_org.Organization, facility_root_org_id, 0)
-                if level is not None:
-                    facility_orgs[user_org.Organization.id] = level
+        for user_org in user_orgs:
+            level = self.get_facility_orgs(user_org.Organization, facility_root_org_id, 0)
+            if level is not None:
+                facility_orgs[user_org.Organization.id] = level
         current = time.time()
         print('facs: ' + str(current - start))
         self.current_org_id = None

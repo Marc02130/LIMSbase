@@ -335,7 +335,8 @@ def configure_hook( app ):
                 logging.info(path[0] + ' Facility access: ' + str(access))
                 if not access:
                     if path[0] in g.rac.facilities:
-                        g.rac.change_role(g.rac.facilities[path[0]]['top_role'])
+                        if not g.rac.change_role(g.rac.facilities[path[0]]['top_role']):
+                            abort(404)
                     else:
                         abort(404)
                 g.facility = path[0]
