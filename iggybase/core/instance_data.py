@@ -11,6 +11,11 @@ import operator
 import logging
 
 
+def field_role_is_visible(field_role):
+    """Whether a field role lets its role see the field. No role means hidden."""
+    return field_role is not None and field_role.visible == constants.VISIBLE
+
+
 def field_role_allows_write(field_role, new_instance):
     """Whether a field role lets its role write the field from a request.
 
@@ -18,7 +23,7 @@ def field_role_allows_write(field_role, new_instance):
     IMMUTABLE may only be set when the row is created. DEFAULTED may only be
     changed after the row exists.
     """
-    if field_role is None or field_role.visible != constants.VISIBLE:
+    if not field_role_is_visible(field_role):
         return False
 
     if field_role.permission_id == constants.READ_WRITE:
@@ -172,6 +177,10 @@ class InstanceData():
             return self.columns[field_name].display_name.replace("_", " ").title()
         else:
             return 'WHOA! Something is not right here. There is no display name for field ' + field_name + "."
+
+    def can_see(self, field_name):
+        """True when the current role may be shown field_name on this instance."""
+        return field_role_is_visible(self.field_roles.get(field_name))
 
     def can_write(self, field_name):
         """True when the current role may set field_name on this instance from a form.
