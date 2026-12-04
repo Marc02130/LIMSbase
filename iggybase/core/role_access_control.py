@@ -1,6 +1,5 @@
 from collections import OrderedDict as OrderedDict
 from flask import g, request, session, current_app, abort
-import json
 from iggybase.admin import models
 from iggybase import utilities as util
 from iggybase.web_files import constants
@@ -68,13 +67,10 @@ class RoleAccessControl:
                     self.facility = fac.Facility
                     self.level_id = fac.Role.level_id
                     session['root_org_id'] = fac.Facility.root_organization_id
-            # if set_routes is a url param then set_routes
-            filters = util.get_filters()
-            if 'set_routes' not in filters and 'routes' in session and session['routes']:
-                self.routes = session['routes']
-            else:
-                self.set_routes()
-                logging.info('routes set for user: ' + self.user.name + ' routes: ' + json.dumps(self.routes))
+            # Grants can be removed while the user is signed in, so the
+            # route list is read from the database on every request. The
+            # session copy is never used to authorize a route.
+            self.set_routes()
         else:
             self.user = None
             self.role = None
@@ -272,11 +268,6 @@ class RoleAccessControl:
     def route_access(self, route):
         module = route[1]
         route = '.'.join(route[1:3])
-        # Routes are copied into the session at sign-in. A grant added after
-        # that, such as the stored home screen, would 404 until the next
-        # sign-in. Reload once when the requested route is missing.
-        if route not in self.routes:
-            self.set_routes()
         if route in self.routes:
             g.module = module
             return True
