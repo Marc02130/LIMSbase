@@ -1,5 +1,5 @@
 from iggybase import g_helper
-from flask import g, session, request
+from flask import g, request
 from .calculation import get_calculation
 import datetime, re
 import logging
@@ -94,7 +94,7 @@ class Field:
             elif self.Field.data_type_id == 4 and self.Field.default == 'now':
                 default = datetime.datetime.utcnow().replace(microsecond=0)
             elif self.Field.display_name == 'organization_id' and self.Field.default == 'org':
-                default = session['org_id']['current_org_id']
+                default = g_helper.get_org_access_control().current_org_id
             else:
                 default = self.Field.default
         self.default = default

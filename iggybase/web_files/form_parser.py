@@ -5,7 +5,7 @@ from decimal import Decimal
 from werkzeug.utils import secure_filename
 from iggybase.core.instance_collection import InstanceCollection
 from iggybase import utilities as util
-from flask import request, current_app, session
+from flask import request, current_app
 import logging
 
 
@@ -38,7 +38,7 @@ class FormParser():
             self.instances.instance_counter = 1
 
         if self.instances.oac.current_org_id is not None:
-            default_org_id = session['org_id']['current_org_id']
+            default_org_id = self.instances.oac.current_org_id
         else:
             default_org_id = 1
 

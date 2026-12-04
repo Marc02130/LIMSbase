@@ -1,7 +1,7 @@
 from iggybase import g_helper
 from iggybase import models
 from iggybase.admin.models import TableObject
-from flask import g, session
+from flask import g
 import datetime
 from iggybase.core.constants import ActionType, DatabaseEvent
 from iggybase.core.action import Action
@@ -349,7 +349,7 @@ class InstanceData():
                     elif meta_data.data_type_id == 4 and meta_data.default == 'now':
                         default = datetime.datetime.utcnow().replace(microsecond=0)
                     elif meta_data.display_name == 'organization_id' and meta_data.default == 'org':
-                        default = session['org_id']['current_org_id']
+                        default = self.oac.current_org_id
                     else:
                         default = meta_data.default
 
