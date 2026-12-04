@@ -42,13 +42,13 @@ class FormGenerator(PageTemplate):
         kwargs = {}
         validators = []
 
+        # A column the role cannot see is never given its stored value, since
+        # every hidden input is rendered into the page.
+        if not instance.can_see(field_name):
+            return HiddenField(instance.columns[field_name].display_name)
+
         if value is not None:
             kwargs['default'] = value
-
-        # no validators or classes attached to hidden fields, as it could cause issues
-        # e.g. an empty hidden required field
-        if not instance.field_roles[field_name] or instance.field_roles[field_name].visible != constants.VISIBLE:
-            return HiddenField(instance.columns[field_name].display_name, **kwargs)
 
         kwargs['instance_name'] = instance.instance_name
         kwargs['table_object'] = instance.table_name
@@ -278,21 +278,30 @@ class FormGenerator(PageTemplate):
         record_index = form_table.add_new_record(instance.instance.name)
 
         for field_name, field in instance.columns.items():
+            is_new_name = field_name == 'name' and ('empty_row' in instance.instance.name or
+                                                    'new' in instance.instance.name)
+
+            if is_new_name:
+                form_table[record_index].new_record = True
+
+            # Columns the role cannot see are left out of the form, so their
+            # stored values never reach the page.
+            if not instance.can_see(field_name):
+                continue
+
             if field.field_class is not None:
                 field_class = control_type + ' ' + field.field_class
             else:
                 field_class = control_type
 
-            if instance.field_roles[field_name] and instance.field_roles[field_name].visible:
-                form_table.field_display_names.append({'name': field.display_name.title(),
-                                                       'required': instance.field_roles[field_name].required,
-                                                       'wide': 'wide' in field_class})
+            form_table.field_display_names.append({'name': field.display_name.title(),
+                                                   'required': instance.field_roles[field_name].required,
+                                                   'wide': 'wide' in field_class})
 
-            value = getattr(instance.instance, field_name)
-
-            if field_name == 'name' and ('empty_row' in value or 'new' in value):
-                form_table[record_index].new_record = True
+            if is_new_name:
                 value = None
+            else:
+                value = getattr(instance.instance, field_name)
 
             if instance.new_instance:
                 control_str = form_table.table_name + "-" + field_name + "-" + instance.instance.name
