@@ -304,6 +304,7 @@ def _seed_world(app):
             description=STORED_BUTTON + "1",
             active=True,
             organization_id=root.id,
+            parent_id=root.id,
         )
         _add(
             models.Organization,
@@ -311,6 +312,7 @@ def _seed_world(app):
             description=STORED_BUTTON + "b",
             active=True,
             organization_id=root.id,
+            parent_id=root.id,
         )
         _add(
             models.Organization,
