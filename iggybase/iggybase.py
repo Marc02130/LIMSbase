@@ -15,12 +15,13 @@ from flask import render_template
 from flask_security import Security, SQLAlchemyUserDatastore, UserMixin, \
 RoleMixin, login_required, current_user, LoginForm, RegisterForm, \
 logout_user
-from flask_security.registerable import register_user
+from flask_security.utils import hash_password
 from iggybase.extensions import mail, lm, bootstrap
 from iggybase.admin import models
 from iggybase.cache import Cache
 from iggybase import utilities as util
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from iggybase.database import db, init_db, db_session, db_inspector, engine
 
 __all__ = [ 'create_app' ]
@@ -138,12 +139,26 @@ def add_base_routes( app, conf, security, user_datastore ):
         form_data = request.form
         form = form_class(form_data)
         if form.validate_on_submit():
-            user_dict = form.to_dict()
-            # ensure new accounts are unverified
-            user_dict['verified'] = 0
             org = form.data['organization'].id
-            user_dict['organization_id'] = org
-            user = register_user(**user_dict)
+            user = user_datastore.create_user(
+                    name=form.name.data,
+                    email=form.email.data,
+                    password=hash_password(form.password.data),
+                    first_name=form.first_name.data,
+                    last_name=form.last_name.data,
+                    # ensure new accounts are unverified
+                    verified=0,
+                    organization_id=org
+            )
+            # The unique columns on user decide whether the name or email is
+            # taken. That case gets the same response as a new account, so
+            # the page does not reveal which accounts exist.
+            try:
+                db_session.flush()
+            except IntegrityError:
+                db_session.rollback()
+                logging.info('registration not stored: username or email in use')
+                return redirect(url_for('registration_success'))
             # insert user_org
             user_org = populate_model('UserOrganization',
                     form,
@@ -406,12 +421,12 @@ class ExtendedRegisterForm(RegisterForm):
                 models.Organization.public == 1)
             .order_by(models.Organization.name).all())
 
-    name = StringField('Username', [DataRequired(), unique_field(obj = 'User')])
+    # No unique_field here: its error would tell anonymous visitors which
+    # usernames and emails have accounts. register() handles a taken value.
+    name = StringField('Username', [DataRequired()])
     first_name = StringField('First Name', [DataRequired()])
     last_name = StringField('Last Name', [DataRequired()])
-    msg = 'If your email exists then please reset your password rather then re-register.'
-    email = StringField('Email', [DataRequired(), Email(), unique_field(obj=
-    'User', attr = 'email', msg = msg)])
+    email = StringField('Email', [DataRequired(), Email()])
     address_1 = StringField('Address line 1', [DataRequired()])
     address_2 = StringField('Address line 2')
     address_3 = StringField('Address line 3')
