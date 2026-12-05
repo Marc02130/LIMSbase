@@ -61,6 +61,9 @@ class Config:
     # user's home page.
     SECURITY_LOGOUT_METHODS = ["GET", "POST"]
     SECURITY_POST_LOGOUT_VIEW = "security.login"
+    # Without this a failed login says "Specified user does not exist" for an
+    # unknown email and "Invalid password" for a stored one.
+    SECURITY_RETURN_GENERIC_RESPONSES = True
 
     DB_USER = _required("DB_USER")
     DB_PASSWORD = _required("DB_PASSWORD")
