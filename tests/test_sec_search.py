@@ -81,6 +81,7 @@ def _seed_world(app):
             name="visible-lab",
             active=True,
             organization_id=root.id,
+            parent_id=root.id,
         )
         hidden = _add(
             models.Organization,
