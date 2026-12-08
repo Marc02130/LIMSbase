@@ -62,6 +62,8 @@ class ModalForm():
             if search_fc_field.visible:
                 readable.add(search_fc_field.Field.display_name)
         for row in search_fc.get_search_fields():
+            if not row.visible:
+                continue
             readable.add(row.Field.display_name)
             if row.Field.display_name not in fields:
                 fields.append(row.Field.display_name)
