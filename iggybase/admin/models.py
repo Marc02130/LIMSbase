@@ -174,6 +174,9 @@ class Facility(Base):
     table_suffix = Column(String(255))
     public = Column(Boolean)
 
+    def __str__(self):
+        return self.name
+
     def __repr__(self):
         return "<%s(name=%s, description=%s, id=%d, organization_id=%d)>" % \
                (self.__class__.__name__, self.name, self.description, self.id, self.organization_id)

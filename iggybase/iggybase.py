@@ -409,7 +409,7 @@ def get_facility_select():
         1).order_by(models.Facility.name)
 
     return QuerySelectField('Facility', [DataRequired()],
-            query_factory=fac_opts, allow_blank=True)
+            query_factory=fac_opts, allow_blank=True, get_label='name')
 
 class ExtendedLoginForm(LoginForm):
     email = StringField('Username or email:')
@@ -436,7 +436,7 @@ class ExtendedRegisterForm(RegisterForm):
     phone = StringField('Phone')
     country = StringField('Country')
     organization = QuerySelectField('Group/ PI', [DataRequired()],
-            query_factory= org_opts, allow_blank = True)
+            query_factory= org_opts, allow_blank = True, get_label='name')
     facility = get_facility_select()
 
 # dynamic form using modal_form, base for NewGroupForm
