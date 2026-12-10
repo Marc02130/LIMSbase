@@ -72,10 +72,11 @@ class TableQuery:
         # add criteria from get params
         filters = util.get_filters()
         for key, val in filters.items():
-            if key in self.fc.fields:
-                field = self.fc.fields[key]
-                criteria_key = (field.TableObject.name, field.Field.display_name)
-                criteria[criteria_key] = val
+            field = self.fc.fields.get(key)
+            if field is None or not self.request_filterable(field):
+                continue
+            criteria_key = (field.TableObject.name, field.Field.display_name)
+            criteria[criteria_key] = val
         # A summary opened by table name has no table_query id and no saved
         # criteria. Skip that query; its joins are unused on this path.
         if self.id:
@@ -93,6 +94,24 @@ class TableQuery:
                     criteria[criteria_key] = row.TableQueryCriteria.value
         criteria.update(orig_criteria)
         return criteria
+
+    @staticmethod
+    def request_filterable(field):
+        """Whether a request parameter may filter rows on this field.
+
+        Which rows come back shows whether a guess matched, so a caller may
+        only filter on a value the summary shows them. A calculation's
+        criterion applies to the raw underlying column, which can be a hidden
+        field of the same query, so calculations are never filtered on.
+        """
+        if field.is_foreign_key and field.FK_Field is not None:
+            compared = field.FK_Field.display_name
+        else:
+            compared = field.Field.display_name
+        return (field.visible
+                and not field.is_calculation()
+                and field.Field.display_name not in util.CREDENTIAL_COLUMNS
+                and compared not in util.CREDENTIAL_COLUMNS)
 
     def format_results(self, add_row_id = True, allow_links = True):
         """Formats data
