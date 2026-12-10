@@ -1,5 +1,6 @@
 from flask import g, current_app, session
 from sqlalchemy import DateTime, func, cast, String, desc, or_, func, and_, false
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.exc import IntegrityError, DataError, SQLAlchemyError, NoForeignKeysError, IdentifierError, \
     NoReferenceError
 from sqlalchemy.orm.exc import NoResultFound
@@ -238,12 +239,14 @@ class OrganizationAccessControl:
             item = select_list_items[0]
         return item
 
-    def org_scope(self, table_model, table_name):
-        # Rows of table_name the caller may reference: an organization the
+    def org_scope(self, table_model):
+        # Rows of table_model the caller may reference: an organization the
         # caller belongs to, the caller's own user row, or a row owned by one
         # of those organizations. An empty org_ids must match nothing; IN ()
-        # is not valid SQL.
-        table_name = table_name.lower()
+        # is not valid SQL. The table is read from the mapped model, not a
+        # caller's name for it, so no spelling of the name selects the owner
+        # column for organization rows.
+        table_name = sa_inspect(table_model).mapper.local_table.name.lower()
         if table_name == 'organization':
             org_column = getattr(table_model, 'id')
         else:
@@ -262,7 +265,7 @@ class OrganizationAccessControl:
         # id always names a row the caller could have picked.
         table_object = util.get_table(table_name)
 
-        criteria = [self.org_scope(table_object, table_name)]
+        criteria = [self.org_scope(table_object)]
         for key, value in params.items():
             criteria.append(getattr(table_object, key) == value)
 
@@ -291,7 +294,7 @@ class OrganizationAccessControl:
         if fk_field_data is not None:
             fk_table_object = util.get_table(fk_table_data.name)
             filters = [
-                self.org_scope(fk_table_object, fk_table_data.name),
+                self.org_scope(fk_table_object),
                 getattr(fk_table_object, 'active') == 1
             ]
 
@@ -360,7 +363,7 @@ class OrganizationAccessControl:
                         aliases[alias_name],
                         and_(
                             getattr(fk_table_model, field.Field.display_name) == aliases[alias_name].id,
-                            self.org_scope(aliases[alias_name], table_name)
+                            self.org_scope(aliases[alias_name])
                         )
                     ))
                     join_type = 'outer'
@@ -523,11 +526,9 @@ class OrganizationAccessControl:
         for key, value in params.items():
             filters.append((getattr(table, key)).like('%' + value + '%'))
 
-        # only return organizations the user belongs to
-        if table_name == 'Organization':
-            filters.append((getattr(table, 'id')).in_(self.org_ids))
-        else:
-            filters.append((getattr(table, 'organization_id')).in_(self.org_ids))
+        # The lookup offers rows to save as a foreign key, so it uses the same
+        # scope get_foreign_key_row enforces on save.
+        filters.append(self.org_scope(table))
 
         return table.query.filter(*filters).order_by(getattr(table, 'name'))
 
