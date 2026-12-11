@@ -4,7 +4,7 @@ Meets `documents/requirements/updating-libraries.md`. No authorization behavior 
 
 ## Package set
 
-Replace `requirements.txt` with direct dependencies only. Pin each package, at implementation time, to the current stable release that declares Python 3.14 support. Do not invent pins in advance of that check.
+Replace `requirements.txt` with direct dependencies only. Pin each package, at implementation time, to the current stable release that declares Python 3.15 support. Do not invent pins in advance of that check.
 
 | Need | Package | Import |
 |---|---|---|
@@ -26,7 +26,7 @@ Replace `requirements.txt` with direct dependencies only. Pin each package, at i
 
 Remove from the pin file: `mod-wsgi`, `virtualenv`, `virtualenvwrapper`, `ipython`, `BareNecessities`, `pbr`, `stevedore`, `mysql-connector-python-rf`, and other packages that were only present because `pip freeze` captured a workstation. Do not revive `setup.py`.
 
-If a named package has no 3.14 wheel and is not pure Python, replace it in this slice and record the replacement here. Do not drop the interpreter version.
+If a named package has no 3.15 wheel and is not pure Python, replace it in this slice and record the replacement here. Do not drop the interpreter version.
 
 ## Import map
 

@@ -12,13 +12,13 @@ A person bringing this codebase back up for a single campus, multiple core facil
 
 ## Outcomes
 
-1. **Current libraries.** The application installs and imports on Python 3.14. Dependencies are maintained releases, not the 2015 pin set.
+1. **Current libraries.** The application installs and imports on Python 3.15. Dependencies are maintained releases, not the 2015 pin set.
 2. **Critical security fixes.** The high findings in analysis §8 are closed: unauthenticated search, row fetch without an organization filter, user switching, file download, stored HTML in summaries, CSRF on state-changing JSON posts, cache administration, and dynamic imports from the database.
-3. **Docker.** `docker compose up` starts MySQL 8 and the web process and serves the login page. Apache `mod_wsgi` is not the deployment path.
+3. **Docker.** `docker compose up` starts MySQL 9.7 and the web process and serves the login page. Apache `mod_wsgi` is not the deployment path.
 
 ## What success looks like
 
-- `pip install` on Python 3.14 completes, and the application imports against MySQL.
+- `pip install` on Python 3.15 completes, and the application imports against MySQL.
 - An anonymous request cannot search, read another organization's row, or download another organization's file.
 - A non-admin cannot switch into another user's organization scope.
 - A state-changing JSON post without a CSRF token is rejected.
