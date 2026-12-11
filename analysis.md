@@ -5,7 +5,7 @@
 **Original development era:** ~2015–2017 (Python 3.4 / Flask 0.12)
 **Re-reviewed:** 2026-10-06, after the in-place revival on `master`
 **Size:** ~13,200 lines of application Python across ~100 modules, plus eight security test modules
-**Runtime now:** Python 3.14, Flask 3.1, SQLAlchemy 2.1, gunicorn, MySQL 8, Docker Compose on `127.0.0.1:18000`
+**Runtime now:** Python 3.15, Flask 3.1, SQLAlchemy 2.1, gunicorn, MySQL 9.7, Docker Compose on `127.0.0.1:18000`
 **Runtime then:** Flask + SQLAlchemy + MySQL, Apache `mod_wsgi`, Harvard FAS core facilities
 
 This document reviews the architecture, the security findings, and what the 2026 revival changed. Sections that describe the product (tenancy, metadata engine, billing, domain modules) still describe the code. Sections that graded the 2015 stack, the missing tests, or the open authorization holes are updated below. Where a finding is unchanged, it says so.
@@ -27,7 +27,7 @@ The central design decision is correct: **the lab schema is data, not code.** Ta
 
 That design is still how a configurable LIMS should work. The 2015 process around it had end-of-life dependencies, no tests, and authorization holes at the edges. The 2026 revival kept the engine and replaced the runtime, then closed the high findings in §8. It did not fix the production defects in §7, the script SQL in §8.11, or the request-path prints in §8.13. Compose publishes the web app on localhost only.
 
-**The short version:** the metadata model, the access-control idea, the workflow engine, and the billing rules are still the product. The process that interprets them now runs on Python 3.14 under gunicorn. It is fit to run on this machine. It is not a finished security review, and it is not ready to expose beyond localhost.
+**The short version:** the metadata model, the access-control idea, the workflow engine, and the billing rules are still the product. The process that interprets them now runs on Python 3.15 under gunicorn. It is fit to run on this machine. It is not a finished security review, and it is not ready to expose beyond localhost.
 
 | Area | Grade | Notes |
 |---|---|---|
@@ -39,7 +39,7 @@ That design is still how a configurable LIMS should work. The 2015 process aroun
 | Security | Partial | §8.1–§8.10 and §8.12 addressed. §8.11 and §8.13 left open. Bound to `127.0.0.1` |
 | Test coverage | Narrow | Eight MySQL-backed unittest modules, one per security slice. No billing, form, or workflow suite |
 | Operability | Local Docker | gunicorn, Compose, `/healthz`. The Apache 2.2 vhost is still in the tree and is not the server. Cache is still in-process |
-| Revive-in-place | Done for the planned slices | Python 3.14, current pins, security slices, Compose. An empty database still has no facility screens until metadata is loaded |
+| Revive-in-place | Done for the planned slices | Python 3.15, current pins, security slices, Compose. An empty database still has no facility screens until metadata is loaded |
 
 ---
 
@@ -104,24 +104,26 @@ Science-specific computation is limited and local: lipid-class aggregation, olig
 
 ### 3.1 Stack
 
-Direct pins in `requirements.txt` (2026-10-05), installed on Python 3.14:
+Direct pins in `requirements.txt` (2026-12-11), installed on Python 3.15:
 
 ```
 Flask               3.1.3
 Werkzeug            3.1.9
 Jinja2              3.1.6
-SQLAlchemy          2.1.3      (session.query() kept; no Flask-SQLAlchemy)
-PyMySQL             1.2.3
+SQLAlchemy          2.1.10     (session.query() kept; no Flask-SQLAlchemy)
+PyMySQL             1.2.4
 Flask-Login         0.6.3
-flask-security-too  5.9.1      (argon2 via libpass and argon2-cffi)
+flask-security-too  5.9.4      (argon2 via libpass and argon2-cffi)
 Flask-WTF           1.3.0
 WTForms             3.2.2
-Pillow              12.3.0
+Pillow              13.0.0
 WeasyPrint          70.0
 Flask-WeasyPrint    1.2.0
-gunicorn            26.2.0
-cachelib            0.17.0
+gunicorn            27.0.1
+cachelib            0.17.2
 ```
+
+The same file also pins click 8.5.1, email-validator 2.4.0, libpass 1.9.6, numpy 2.5.5, and python-dateutil 4.0.0.
 
 `mysql-connector-python-rf` and `mod-wsgi` are gone from the requirements. Flask-Bootstrap 3 is not installed; `iggybase/extensions.py` shims the Bootstrap 3 helpers the templates already call. SQLAlchemy 2 kept `query_property`. `sqlalchemy.orm.relation` did not survive and was replaced with `relationship` where import required it. `Query.join()` takes one target, so the facility/role query and `table_query_fields` join one target at a time.
 
@@ -133,8 +135,8 @@ The 2015 freeze this section used to list (Python 3.4.1, Flask 0.12.1, Flask-Sec
 
 The server is Docker Compose, not Apache.
 
-- `Dockerfile`: `python:3.14`, user `iggybase` (uid 1000), gunicorn `--bind 0.0.0.0:8000 --workers 2`, no `--reload`
-- `docker-compose.yml`: `mysql:8` with no published port, web published as `127.0.0.1:18000:8000` because another service already uses host port 8000 on the machine where this was brought up. Inside the container the app and the healthcheck still use port 8000
+- `Dockerfile`: `python:3.15`, user `iggybase` (uid 1000), gunicorn `--bind 0.0.0.0:8000 --workers 2`, no `--reload`
+- `docker-compose.yml`: `mysql:9.7` with no published port, web published as `127.0.0.1:18000:8000` because another service already uses host port 8000 on the machine where this was brought up. Inside the container the app and the healthcheck still use port 8000
 - web starts after `mysqladmin ping`. `GET /healthz` runs `SELECT 1` and returns 200 `{"status":"ok"}` or 503
 - uploads volume mounted at both `UPLOAD_FOLDER` and `FILE_FOLDER`
 - `initial_admin.sql` is not mounted and is not loaded. `apache_conf` is not the server
@@ -881,7 +883,7 @@ Mitigation if the engine is kept: allowlist `(module, function)` pairs in code.
 
 ### 8.9 End-of-life dependencies — high
 
-**Status: fixed by replacement.** The process is Python 3.14 with the pins in §3.1. The old sentence below describes the tree as it was. Those versions are no longer installed.
+**Status: fixed by replacement.** The process is Python 3.15 with the pins in §3.1. The old sentence below describes the tree as it was. Those versions are no longer installed.
 
 Python 3.4, Flask 0.12, Jinja2 2.9, Werkzeug 0.12, Pillow 4, WeasyPrint 0.36, html5lib 0.999999999. Public CVEs exist across this set (Flask/Jinja XSS and sandbox issues, Pillow image bombs, old Werkzeug debugger risks). Even a “private” core-facility server on the Harvard network is a poor place for this combination in 2026.
 
@@ -1037,7 +1039,7 @@ These are the operational backbone. A revival that only ports the Flask app will
 
 ## 12. What to discard or replace
 
-1. **The 2015 runtime.** Replaced. Python 3.14, Flask 3.1, flask-security-too 5.9, Werkzeug 3.1, Pillow 12, WeasyPrint 70, gunicorn. `flask.ext` is gone from application code. `setup.py` still lists the old freeze and should stay unused.
+1. **The 2015 runtime.** Replaced. Python 3.15, Flask 3.1, flask-security-too 5.9, Werkzeug 3.1, Pillow 13, WeasyPrint 70, gunicorn. `flask.ext` is gone from application code. `setup.py` still lists the old freeze and should stay unused.
 
 2. **Boot-time TableFactory against a live DB.** Still how models are built. Importing `iggybase` connects because `database.py` calls `inspect(engine)` at import. `/healthz` can report the database down after the app has started. The factory still runs at startup.
 
@@ -1232,7 +1234,7 @@ Fossils that remain: `setup.py` listing `iggybase.mod_auth`, seed `module` / `pa
 
 Iggybase is a real LIMS. The person who wrote it understood the domain: cores sell services to labs, labs are trees of people, permissions are a matrix, and the next facility will invent a table you have not heard of yet. The metadata engine, the RAC/OAC split, the workflow bag-of-rows, and the billing module are the artifacts of that understanding.
 
-The 2026 revival kept that engine. The process is Python 3.14, Flask 3.1, SQLAlchemy 2.1, and gunicorn in Compose, published on localhost. The high authorization findings in §8.1–§8.8 have code and MySQL-backed tests. Passwords for new accounts are argon2. The app can serve `/healthz` and `/login` from an empty database.
+The 2026 revival kept that engine. The process is Python 3.15, Flask 3.1, SQLAlchemy 2.1, and gunicorn in Compose, published on localhost. The high authorization findings in §8.1–§8.8 have code and MySQL-backed tests. Passwords for new accounts are argon2. The app can serve `/healthz` and `/login` from an empty database.
 
 The scars that were left are specific. §7 still describes defects that would hit invoices, org dropdowns, and bulk update. Script SQL is still interpolated. The request path still prints. `oganization`, the discarded `str.replace`, and `ActionEmail.id == Action.id` still disable the features they sit in. Facility screens do not appear until `table_object` and `field` rows exist. `core` is not a blueprint until a `Module` row says so and the process restarts.
 

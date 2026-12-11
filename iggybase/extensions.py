@@ -9,10 +9,12 @@ lm.session_protection = 'strong'
 lm.login_view = 'security.login'
 
 
-# Flask-Bootstrap 3.3.7 CDN locations. Minified names match that package:
+# Flask-Bootstrap 3 CDN locations. Minified names match that package:
 # css/bootstrap.css -> css/bootstrap.min.css, jquery.js -> jquery.min.js.
-_BOOTSTRAP_VERSION = "3.3.7"
-_JQUERY_VERSION = "3.7.1"
+# 3.4.1 is the last Bootstrap 3 release. jQuery stays on 3.x, which the
+# Bootstrap 3 scripts and the vendored DataTables 1.10 build load.
+_BOOTSTRAP_VERSION = "3.4.1"
+_JQUERY_VERSION = "3.8.0"
 _CDN_BASES = {
     "bootstrap": "//cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/%s/"
                  % _BOOTSTRAP_VERSION,

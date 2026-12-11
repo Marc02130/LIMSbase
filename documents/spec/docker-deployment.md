@@ -4,7 +4,7 @@ Meets `documents/requirements/docker-deployment.md`. Built only after the librar
 
 ## Image
 
-`Dockerfile` from `python:3.14`. Install Cairo, Pango, GDK-Pixbuf, and shared-mime-info so WeasyPrint imports (DKR-2), plus a font package so a smoke PDF has glyphs.
+`Dockerfile` from `python:3.15`. Install Cairo, Pango, GDK-Pixbuf, and shared-mime-info so WeasyPrint imports (DKR-2), plus a font package so a smoke PDF has glyphs.
 
 Create a user and group named `iggybase` with a non-zero uid. `USER iggybase` before the server starts. Application code is owned by that user. Do not run gunicorn as root.
 
@@ -20,7 +20,7 @@ Services:
 
 | Service | Image | Role |
 |---|---|---|
-| `mysql` | `mysql:8` | Data store. Database name matches `DATA_DB_NAME`. |
+| `mysql` | `mysql:9.7` | Data store. Database name matches `DATA_DB_NAME`. |
 | `web` | the Dockerfile | gunicorn |
 
 `mysql` has a healthcheck of `mysqladmin ping`. `web` uses `depends_on` with `condition: service_healthy`.

@@ -4,9 +4,9 @@ Depends on the library and critical-security requirements. The image is built fr
 
 | ID | Requirement |
 |---|---|
-| DKR-1 | `Dockerfile` uses a Python 3.14 base image. The process runs as a non-root user. The server is gunicorn. The Werkzeug debugger is not enabled. |
+| DKR-1 | `Dockerfile` uses a Python 3.15 base image. The process runs as a non-root user. The server is gunicorn. The Werkzeug debugger is not enabled. |
 | DKR-2 | The image includes Cairo and Pango so WeasyPrint can render. `import weasyprint` succeeds inside the container. |
-| DKR-3 | `docker-compose.yml` defines `web` and `mysql` (MySQL 8). The web process starts only after MySQL is healthy. |
+| DKR-3 | `docker-compose.yml` defines `web` and `mysql` (MySQL 9.7). The web process starts only after MySQL is healthy. |
 | DKR-4 | The published web port binds to `127.0.0.1` only. MySQL is not published on a public interface. |
 | DKR-5 | `.env.example` lists every variable `config.py` reads, with placeholders. It contains no real secret. `.env` is gitignored if a local file is used. |
 | DKR-6 | `GET /healthz` does not require a login. It returns HTTP 200 only when the process can run a trivial query against MySQL. |

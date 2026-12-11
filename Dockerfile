@@ -1,4 +1,4 @@
-FROM python:3.14
+FROM python:3.15
 
 # WeasyPrint 70 loads Pango, Cairo, and HarfBuzz when it is imported.
 # GDK-Pixbuf and shared-mime-info are part of that image library set.

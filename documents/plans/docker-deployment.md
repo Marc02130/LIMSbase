@@ -11,7 +11,7 @@ Do not start the next slice until the current one has been reviewed.
 
 DKR-1, DKR-2.
 
-- `Dockerfile` from `python:3.14`, non-root user `iggybase`, gunicorn on port 8000, debugger off.
+- `Dockerfile` from `python:3.15`, non-root user `iggybase`, gunicorn on port 8000, debugger off.
 - Install Cairo, Pango, and a font package.
 - `import weasyprint` inside a built image succeeds.
 
@@ -21,7 +21,7 @@ Done when the image builds on this machine.
 
 DKR-3, DKR-4, DKR-5, DKR-8, DKR-9.
 
-- `docker-compose.yml` with `mysql:8` and `web`.
+- `docker-compose.yml` with `mysql:9.7` and `web`.
 - MySQL healthcheck gates the web process.
 - Web port is `127.0.0.1:18000` only. The container still listens on 8000. MySQL has no published port.
 - Upload volume.
