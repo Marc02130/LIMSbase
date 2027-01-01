@@ -21,7 +21,9 @@ $( document ).ready( function () {
         }
     });
     $.fn.initTooltips('.has_tooltip', 'right');
-    $('.datepicker').datepicker({format: 'yyyy-mm-dd', autoclose: true});
+    if ( window.initDatePickers ) {
+        window.initDatePickers( document );
+    }
     if ( window.initDateTimePickers ) {
         window.initDateTimePickers( document );
     }
@@ -156,10 +158,12 @@ $( document ).ready( function () {
 
                 $(tmpform).appendTo(modal_content);
 
+                if ( window.initDatePickers ) {
+                    window.initDatePickers( modal_content[ 0 ] );
+                }
                 if ( window.initDateTimePickers ) {
                     window.initDateTimePickers( modal_content[ 0 ] );
                 }
-                modal_content.find( '.datepicker' ).datepicker( { format: 'yyyy-mm-dd', autoclose: true } );
                 modal_content.find( '.select2' ).select2( {
                     allowClear: true,
                     placeholder: {

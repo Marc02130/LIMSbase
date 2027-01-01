@@ -376,11 +376,14 @@ $( document ).ready( function () {
             }
         );
 
-        new_row.find( '.datetimepicker' ).each(
+        new_row.find( '.datepicker, .datetimepicker' ).each(
             function () {
                 this.dataset.vcInit = '';
             }
         );
+        if ( window.initDatePickers ) {
+            window.initDatePickers( new_row[ 0 ] );
+        }
         if ( window.initDateTimePickers ) {
             window.initDateTimePickers( new_row[ 0 ] );
         }

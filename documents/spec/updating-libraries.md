@@ -105,9 +105,11 @@ If matching `wtf.quick_form` / `wtf.form_errors` takes more code than switching 
 
 ## DataTables and date-time fields
 
-Summary, workflow, action, billing, and detail pages load vendored DataTables 3.1.8, Buttons 4.1.4, and Select 4.1.1 with Bootstrap 5 styling. The old `static/jquery/DataTables/` tree, including bundled jQuery 1.11.3, is removed. Tests load `static/jquery/jquery-3.8.0.min.js`.
+Summary, workflow, action, billing, and detail pages load vendored DataTables 3.1.8, Buttons 4.1.4, and Select 4.1.1, plus the matching Bootstrap 5 styling packages `datatables.net-bs5` 3.1.8, `datatables.net-buttons-bs5` 4.1.4, and `datatables.net-select-bs5` 4.1.1. The old `static/jquery/DataTables/` tree, including bundled jQuery 1.11.3, is removed. Tests load `static/jquery/jquery-3.8.0.min.js`.
 
-Date-time fields keep the `datetimepicker` class. `datetime_picker.js` initializes Vanilla Calendar Pro 3.4.3 and writes `YYYY-MM-DD HH:MM:SS`. Date-only fields stay on bootstrap-datepicker.
+Date-only fields keep the `datepicker` class and submit `YYYY-MM-DD`. Date-time fields keep the `datetimepicker` class and submit `YYYY-MM-DD HH:MM:SS`. `datetime_picker.js` initializes Vanilla Calendar Pro 3.4.3 for both. bootstrap-datepicker is removed.
+
+cdnjs `<script>` and `<link>` tags carry SRI `integrity` hashes and `crossorigin="anonymous"`.
 
 ## PDF libraries
 

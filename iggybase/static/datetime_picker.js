@@ -1,6 +1,6 @@
-// Vanilla Calendar Pro 3.4.3 on every .datetimepicker field.
-// The form parser stores '%Y-%m-%d %H:%M:%S'. The time editor is hours and
-// minutes, so a chosen value is written with seconds ':00'.
+// Vanilla Calendar Pro 3.4.3 on date-only and date-time fields.
+// Date-only fields keep submitting YYYY-MM-DD. Date-time fields submit
+// YYYY-MM-DD HH:MM:SS; the time editor is hours and minutes, so seconds are ':00'.
 ( function ( window, $ ) {
     function pad( value ) {
         value = String( value );
@@ -53,7 +53,18 @@
         return pad( hours ) + ':' + pad( minutes );
     }
 
-    function writeValue( input, calendar ) {
+    function writeDateValue( input, calendar ) {
+        var date = selectedDate( calendar );
+        if ( !date ) {
+            return;
+        }
+        input.value = date;
+        if ( $ ) {
+            $( input ).trigger( 'change' );
+        }
+    }
+
+    function writeDateTimeValue( input, calendar ) {
         var date = selectedDate( calendar );
         if ( !date ) {
             return;
@@ -64,13 +75,13 @@
         }
     }
 
-    window.initDateTimePickers = function ( root ) {
+    function initPickers( root, selector, withTime ) {
         if ( !window.VanillaCalendarPro || !window.VanillaCalendarPro.Calendar ) {
             return;
         }
         var Calendar = window.VanillaCalendarPro.Calendar;
         var scope = root && root.querySelectorAll ? root : document;
-        var nodes = scope.querySelectorAll( '.datetimepicker' );
+        var nodes = scope.querySelectorAll( selector );
         Array.prototype.forEach.call( nodes, function ( input ) {
             if ( input.dataset.vcInit === '1' ) {
                 return;
@@ -82,22 +93,41 @@
             var existing = parseExisting( input.value );
             var options = {
                 inputMode: true,
-                selectionTimeMode: 24,
                 onChangeToInput: function ( self ) {
-                    writeValue( input, self );
+                    if ( withTime ) {
+                        writeDateTimeValue( input, self );
+                    } else {
+                        writeDateValue( input, self );
+                    }
                 }
             };
+            if ( withTime ) {
+                options.selectionTimeMode = 24;
+            }
             if ( existing ) {
                 options.selectedDates = [ existing.date ];
-                options.selectedTime = existing.time;
+                options.selectedYear = parseInt( existing.date.slice( 0, 4 ), 10 );
+                options.selectedMonth = parseInt( existing.date.slice( 5, 7 ), 10 ) - 1;
+                if ( withTime ) {
+                    options.selectedTime = existing.time;
+                }
             }
             var calendar = new Calendar( input, options );
             calendar.init();
         } );
+    }
+
+    window.initDatePickers = function ( root ) {
+        initPickers( root, '.datepicker', false );
+    };
+
+    window.initDateTimePickers = function ( root ) {
+        initPickers( root, '.datetimepicker', true );
     };
 
     if ( $ ) {
         $( function () {
+            window.initDatePickers( document );
             window.initDateTimePickers( document );
         } );
     }

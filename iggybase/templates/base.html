@@ -18,14 +18,13 @@
                 {%- block styles %}
                 <!-- Bootstrap -->
                 <link href="{{ url_for('static', filename='reset.css') }}" rel="stylesheet">
-                <link href="{{bootstrap_find_resource('css/bootstrap.css', cdn='bootstrap')}}" rel="stylesheet">
-                <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.13.2/font/bootstrap-icons.min.css" rel="stylesheet">
+                <link href="{{bootstrap_find_resource('css/bootstrap.css', cdn='bootstrap')}}" rel="stylesheet" integrity="{{ bootstrap_cdn_integrity(bootstrap_find_resource('css/bootstrap.css', cdn='bootstrap')) }}" crossorigin="anonymous">
+                <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.13.2/font/bootstrap-icons.min.css" rel="stylesheet" integrity="{{ bootstrap_cdn_integrity('https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.13.2/font/bootstrap-icons.min.css') }}" crossorigin="anonymous">
 
-                <link href="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.14.2/themes/base/jquery-ui.min.css" rel="stylesheet">
+                <link href="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.14.2/themes/base/jquery-ui.min.css" rel="stylesheet" integrity="{{ bootstrap_cdn_integrity('https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.14.2/themes/base/jquery-ui.min.css') }}" crossorigin="anonymous">
 
                 <link href="{{ url_for('static', filename='main.css') }}" rel="stylesheet">
                 <link href="{{ url_for('static', filename='vanilla-calendar-pro/vanilla-calendar-pro-3.4.3.min.css') }}" rel="stylesheet">
-                <link href="{{ url_for('static', filename='bootstrap_datepicker/css/bootstrap-datepicker.min.css') }}" rel="stylesheet">
                 <link href="{{ url_for('static', filename='jquery/select2.min.css') }}" rel="stylesheet">
                 {% if g.rac and g.rac.facility.css %}
                     <link href="{{ url_for('static', filename='css/' + g.rac.facility.css) }}" rel="stylesheet">
@@ -201,10 +200,9 @@
                         var $URL_ROOT = {{ request.url_root|tojson|safe }};
                         var formErrors = {% if form is defined and form.errors and "modal_form" in page_context %}true{% else %}false{% endif %};
                     </script>
-                    <script src="{{bootstrap_find_resource('jquery.js', cdn='jquery')}}"></script>
-                    <script src="{{bootstrap_find_resource('js/bootstrap.js', cdn='bootstrap')}}"></script>
+                    <script src="{{bootstrap_find_resource('jquery.js', cdn='jquery')}}" integrity="{{ bootstrap_cdn_integrity(bootstrap_find_resource('jquery.js', cdn='jquery')) }}" crossorigin="anonymous"></script>
+                    <script src="{{bootstrap_find_resource('js/bootstrap.js', cdn='bootstrap')}}" integrity="{{ bootstrap_cdn_integrity(bootstrap_find_resource('js/bootstrap.js', cdn='bootstrap')) }}" crossorigin="anonymous"></script>
                     <script type="text/javascript" src="{{ url_for( 'static', filename='jquery/select2.min.js' ) }}"></script>
-                    <script type="text/javascript" src="{{ url_for( 'static', filename='bootstrap_datepicker/js/bootstrap-datepicker.min.js' ) }}"></script>
                     <script type="text/javascript" src="{{ url_for( 'static', filename='vanilla-calendar-pro/vanilla-calendar-pro-3.4.3.min.js' ) }}"></script>
                     <script type="text/javascript" src="{{ url_for( 'static', filename='datetime_picker.js' ) }}"></script>
                     <script type="text/javascript" src="{{ url_for( 'static', filename='main.js' ) }}"></script>

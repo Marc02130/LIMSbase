@@ -15,11 +15,24 @@ lm.login_view = 'security.login'
 _BOOTSTRAP_VERSION = "5.3.9"
 _JQUERY_VERSION = "3.8.0"
 _CDN_BASES = {
-    "bootstrap": "//cdnjs.cloudflare.com/ajax/libs/bootstrap/%s/"
+    "bootstrap": "https://cdnjs.cloudflare.com/ajax/libs/bootstrap/%s/"
                  % _BOOTSTRAP_VERSION,
-    "jquery": "//cdnjs.cloudflare.com/ajax/libs/jquery/%s/" % _JQUERY_VERSION,
-    "html5shiv": "//cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/",
-    "respond.js": "//cdnjs.cloudflare.com/ajax/libs/respond.js/1.4.2/",
+    "jquery": "https://cdnjs.cloudflare.com/ajax/libs/jquery/%s/" % _JQUERY_VERSION,
+    "html5shiv": "https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/",
+    "respond.js": "https://cdnjs.cloudflare.com/ajax/libs/respond.js/1.4.2/",
+}
+# Official cdnjs sha512 hashes for the files the templates load.
+_CDN_INTEGRITY = {
+    "https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.9/css/bootstrap.min.css":
+        "sha512-ZuV2yPmu5OcwTgfUHURSM2QYEMPA9UIPpMr/U9gJEdRB+1VcCJaUc/GJrO9WwZVNR3JB7mgzkRtRwor+BcaPAA==",
+    "https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.9/js/bootstrap.bundle.min.js":
+        "sha512-e+7khtwPXnlvjbSjbxVllU8uzgqxAQhYZ1II5AyKC8G/IGlMsYo+YaUUea4Dnfv6adjq7+dOMPXFKOPTPfHJAQ==",
+    "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.8.0/jquery.min.js":
+        "sha512-Vj+43uBV94+GKe8IqFvfT2x/Vd2O0yvHHQYZ+ytfZi4vKhFv/t8kbcNHyFB+wOe0dL2Ka789NQQGINeVsFqlLw==",
+    "https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.13.2/font/bootstrap-icons.min.css":
+        "sha512-xgGgRHB+uTcGjvm8n8haY7AQOzzLnHSzr3Wy4Qs2eEKY3+tDt+Akw9DSOt4FRjU1EgNJZNpec3FfdJlOfEuKWg==",
+    "https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.14.2/themes/base/jquery-ui.min.css":
+        "sha512-puToFXrPEg42y1T/MxLGXa5Bx5SOBwEYwmFvGLlumYKbQN9MjLvi1S62CxXDYaQK0IISo6PcOHexQiLEX373jA==",
 }
 
 
@@ -43,6 +56,13 @@ def bootstrap_find_resource(filename, cdn, use_minified=None, local=True):
     return url
 
 
+def bootstrap_cdn_integrity(url):
+    """Return the SRI hash for a cdnjs URL, or an empty string."""
+    if url.startswith("//"):
+        url = "https:" + url
+    return _CDN_INTEGRITY.get(url, "")
+
+
 class Bootstrap:
     def __init__(self, app=None):
         if app is not None:
@@ -55,6 +75,8 @@ class Bootstrap:
             bootstrap_is_hidden_field, name="bootstrap_is_hidden_field")
         app.add_template_global(
             bootstrap_find_resource, name="bootstrap_find_resource")
+        app.add_template_global(
+            bootstrap_cdn_integrity, name="bootstrap_cdn_integrity")
 
 
 bootstrap = Bootstrap( )
