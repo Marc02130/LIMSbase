@@ -81,18 +81,10 @@ _TOKEN = re.compile(
     r'name="csrf-token"[^>]*content="([^"]+)"|content="([^"]+)"[^>]*name="csrf-token"'
 )
 _STATIC = os.path.join(os.path.dirname(__file__), "..", "iggybase", "static")
-_JQUERY = os.path.join(_STATIC, "jquery", "DataTables", "media", "js", "jquery.js")
-_DATATABLES = os.path.join(
-    _STATIC, "jquery", "DataTables", "media", "js", "jquery.dataTables.min.js"
-)
-_BUTTONS = os.path.join(
-    _STATIC, "jquery", "DataTables", "extensions", "Buttons", "js",
-    "dataTables.buttons.min.js",
-)
-_BUTTONS_HTML5 = os.path.join(
-    _STATIC, "jquery", "DataTables", "extensions", "Buttons", "js",
-    "buttons.html5.min.js",
-)
+_JQUERY = os.path.join(_STATIC, "jquery", "jquery-3.8.0.min.js")
+_DATATABLES = os.path.join(_STATIC, "datatables", "js", "dataTables.min.js")
+_BUTTONS = os.path.join(_STATIC, "datatables", "js", "dataTables.buttons.min.js")
+_BUTTONS_HTML5 = os.path.join(_STATIC, "datatables", "js", "buttons.html5.min.js")
 _RENDER = os.path.join(os.path.dirname(__file__), "render_summary_datatables.js")
 
 

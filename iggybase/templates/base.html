@@ -18,13 +18,13 @@
                 {%- block styles %}
                 <!-- Bootstrap -->
                 <link href="{{ url_for('static', filename='reset.css') }}" rel="stylesheet">
-                <link href="{{bootstrap_find_resource('css/bootstrap.css', cdn='bootstrap')}}" rel="stylesheet">
+                <link href="{{bootstrap_find_resource('css/bootstrap.css', cdn='bootstrap')}}" rel="stylesheet" integrity="{{ bootstrap_cdn_integrity(bootstrap_find_resource('css/bootstrap.css', cdn='bootstrap')) }}" crossorigin="anonymous">
+                <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.13.2/font/bootstrap-icons.min.css" rel="stylesheet" integrity="{{ bootstrap_cdn_integrity('https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.13.2/font/bootstrap-icons.min.css') }}" crossorigin="anonymous">
 
-                <link href="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.14.2/themes/base/jquery-ui.min.css" rel="stylesheet">
+                <link href="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.14.2/themes/base/jquery-ui.min.css" rel="stylesheet" integrity="{{ bootstrap_cdn_integrity('https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.14.2/themes/base/jquery-ui.min.css') }}" crossorigin="anonymous">
 
                 <link href="{{ url_for('static', filename='main.css') }}" rel="stylesheet">
-                <link href="{{ url_for('static', filename='bootstrap-datetimepicker.min.css') }}" rel="stylesheet">
-                <link href="{{ url_for('static', filename='bootstrap_datepicker/css/bootstrap-datepicker.min.css') }}" rel="stylesheet">
+                <link href="{{ url_for('static', filename='vanilla-calendar-pro/vanilla-calendar-pro-3.4.3.min.css') }}" rel="stylesheet">
                 <link href="{{ url_for('static', filename='jquery/select2.min.css') }}" rel="stylesheet">
                 {% if g.rac and g.rac.facility.css %}
                     <link href="{{ url_for('static', filename='css/' + g.rac.facility.css) }}" rel="stylesheet">
@@ -85,20 +85,22 @@
 
 
                 <div class="container-fluid">
+                    <div class="row">
                     {% block sidebar %}
                     <div class="col-sm-2 sidebar">
-                        <div class="panel-group" id="accordion">
-                            <div class="panel panel-default">
-                                {% if sidebar %}
-                                    {% for item, info in sidebar.items() %}
-                                        <div class="panel-heading">
-                                            <h4 class="panel-title">
-                                                <a data-toggle="collapse" data-parent="#accordion"
-                                                href="#{{ item }}collapse">{{ info['title'] }}</a>
-                                            </h4>
-                                        </div>
-                                        <div class="panel-body">
-                                            <div id="{{ item }}collapse" class="panel-collapse collapse in">
+                        <div class="accordion" id="accordion">
+                            {% if sidebar %}
+                                {% for item, info in sidebar.items() %}
+                                    <div class="accordion-item">
+                                        <h2 class="accordion-header">
+                                            <button class="accordion-button" type="button"
+                                                data-bs-toggle="collapse"
+                                                data-bs-target="#{{ item }}collapse"
+                                                aria-expanded="true"
+                                                aria-controls="{{ item }}collapse">{{ info['title'] }}</button>
+                                        </h2>
+                                        <div id="{{ item }}collapse" class="accordion-collapse collapse show">
+                                            <div class="accordion-body">
                                                 {% for sub, sub_info in info['subs'].items() %}
                                                     <a id="{{ item }}" href="{{ sub_info['url'] }}" class="small">
                                                         {{ sub_info['title'] }}
@@ -106,10 +108,10 @@
                                                 {% endfor %}
                                             </div>
                                         </div>
-                                    {% endfor %}
-                                {% endif %}
-                            </div>  <!-- end panel -->
-                        </div> <!-- end panel-group -->
+                                    </div>
+                                {% endfor %}
+                            {% endif %}
+                        </div>
                     </div>
                     {% endblock sidebar %}
                 {% endif %}
@@ -118,8 +120,8 @@
                     {%- if "modal_form" not in page_context %}
                         {% block navbar %}
                         <div class="row">
-                            <nav class="navbar navbar-inverse">
-                                <div>
+                            <nav class="navbar navbar-expand navbar-dark bg-dark">
+                                <div class="container-fluid">
                                     {{ macros.render_nav_menu( navbar or None, True ) }}
                                 </div>
                             </nav>
@@ -185,6 +187,9 @@
                     </div>
 
                 </div> <!-- end col-sm-10  -->
+                    {%- if "modal_form" not in page_context %}
+                    </div> <!-- end row -->
+                    {%- endif %}
             </div>  <!-- end container fluid -->
 
 
@@ -195,13 +200,13 @@
                         var $URL_ROOT = {{ request.url_root|tojson|safe }};
                         var formErrors = {% if form is defined and form.errors and "modal_form" in page_context %}true{% else %}false{% endif %};
                     </script>
-                    <script src="{{bootstrap_find_resource('jquery.js', cdn='jquery')}}"></script>
-                    <script src="{{bootstrap_find_resource('js/bootstrap.js', cdn='bootstrap')}}"></script>
+                    <script src="{{bootstrap_find_resource('jquery.js', cdn='jquery')}}" integrity="{{ bootstrap_cdn_integrity(bootstrap_find_resource('jquery.js', cdn='jquery')) }}" crossorigin="anonymous"></script>
+                    <script src="{{bootstrap_find_resource('js/bootstrap.js', cdn='bootstrap')}}" integrity="{{ bootstrap_cdn_integrity(bootstrap_find_resource('js/bootstrap.js', cdn='bootstrap')) }}" crossorigin="anonymous"></script>
+                    <script type="text/javascript" src="{{ url_for( 'static', filename='jquery/select2.min.js' ) }}"></script>
+                    <script type="text/javascript" src="{{ url_for( 'static', filename='vanilla-calendar-pro/vanilla-calendar-pro-3.4.3.min.js' ) }}"></script>
+                    <script type="text/javascript" src="{{ url_for( 'static', filename='datetime_picker.js' ) }}"></script>
                     <script type="text/javascript" src="{{ url_for( 'static', filename='main.js' ) }}"></script>
                     <script type="text/javascript" src="{{ url_for( 'static', filename='ContextMenu.js' ) }}"></script>
-                    <script type="text/javascript" src="{{ url_for( 'static', filename='bootstrap-datetimepicker.min.js' ) }}"></script>
-                    <script type="text/javascript" src="{{ url_for( 'static', filename='jquery/select2.min.js' ) }}"></script>
-                    <script type="text/javascript" src="{{ url_for( 'static', filename='bootstrap_datepicker/js/bootstrap-datepicker.min.js' ) }}"></script>
                     {{ macros.render_scripts( scripts ) }}
                 {%- endblock scripts %}
             {% endif %}

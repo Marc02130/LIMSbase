@@ -8,7 +8,7 @@
         {%- if "modal_form" in page_context %}
             <div id="div-modal">
         {% else -%}
-            <form action="{{ submit_action_url }}" enctype="multipart/form-data" class="form form-horizontal" method="post" role="form" novalidate>
+            <form action="{{ submit_action_url }}" enctype="multipart/form-data" class="form" method="post" role="form" novalidate>
         {% endif -%}
 
         {{ form.hidden_tag() }}
@@ -76,7 +76,7 @@
                     {%- if table.display == 'horizontal' -%}
                         <div class="row" row_id="{{ row.record_name }}" table_object_name="{{ table.table_name }}">
                         {%- if row.record_delete %}
-                            <span data_row_id="{{ row.record_name }}" class="glyphicon glyphicon-minus remove-row"></span>
+                            <span data_row_id="{{ row.record_name }}" class="bi bi-dash-circle remove-row"></span>
                         {% else -%}
                             <span class="spacer-15"></span>
                         {%- endif %}

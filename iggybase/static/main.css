@@ -356,3 +356,15 @@ pre {
 #page_message {
     color: #2ab289;
 }
+.has-error .form-control,
+.has-error .data-control,
+.has-error .table-control {
+    border-color: #dc3545;
+}
+.remove-row {
+    cursor: pointer;
+}
+[data-vc],
+.vc {
+    z-index: 2000;
+}

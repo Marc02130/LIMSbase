@@ -3,7 +3,10 @@
 // full-width forms) as a formula, so that text gets a leading single quote.
 // A plain number such as -1.5 is left as is.
 ( function( $ ) {
-    var csv = $.fn.dataTable.ext.buttons.csvHtml5;
+    var csv = ($.fn.dataTable && $.fn.dataTable.ext && $.fn.dataTable.ext.buttons
+        && $.fn.dataTable.ext.buttons.csvHtml5)
+        || (window.DataTable && DataTable.ext && DataTable.ext.buttons
+        && DataTable.ext.buttons.csvHtml5);
     if (!csv) {
         return;
     }

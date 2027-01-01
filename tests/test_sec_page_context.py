@@ -140,7 +140,7 @@ def _page_button(root_id, role_id, page_form, context_row, location, suffix):
         active=True,
         organization_id=root_id,
         button_type="button",
-        button_class="btn btn-default",
+        button_class="btn btn-secondary",
         button_value="Save",
         button_id="btn-" + suffix,
         special_props="",
