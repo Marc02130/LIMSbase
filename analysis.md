@@ -104,7 +104,7 @@ Science-specific computation is limited and local: lipid-class aggregation, olig
 
 ### 3.1 Stack
 
-Direct pins in `requirements.txt` (2026-12-11), installed on Python 3.15:
+Direct pins in `requirements.txt` (2027-01-01), installed on Python 3.15:
 
 ```
 Flask               3.1.3
@@ -123,7 +123,7 @@ gunicorn            27.0.1
 cachelib            0.17.2
 ```
 
-The same file also pins click 8.5.1, email-validator 2.4.0, libpass 1.9.6, numpy 2.5.5, and python-dateutil 4.0.0.
+The same file also pins click 8.5.1, email-validator 2.4.0, libpass 1.10.0, numpy 2.6.0, and python-dateutil 4.0.0.
 
 `mysql-connector-python-rf` and `mod-wsgi` are gone from the requirements. Flask-Bootstrap 3 is not installed; `iggybase/extensions.py` shims the Bootstrap 3 helpers the templates already call. SQLAlchemy 2 kept `query_property`. `sqlalchemy.orm.relation` did not survive and was replaced with `relationship` where import required it. `Query.join()` takes one target, so the facility/role query and `table_query_fields` join one target at a time.
 
