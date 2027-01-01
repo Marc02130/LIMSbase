@@ -90,7 +90,7 @@ class WorkItemGroup:
                 'value': 'Next Step',
                 'id': 'next_step',
                 'name': 'next_step',
-                'class': 'btn btn-default',
+                'class': 'btn btn-secondary',
                 'special_props': '',
                 'submit_action_url': '',
                 'context': ''

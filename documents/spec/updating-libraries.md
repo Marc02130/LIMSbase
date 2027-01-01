@@ -99,9 +99,15 @@ Set `SECURITY_PASSWORD_HASH` to the hasher installed above. Flask-Security-Too r
 
 Templates call `bootstrap_find_resource` and import `bootstrap/wtf.html`, and `data_entry.html` calls `bootstrap_is_hidden_field`. Flask-Bootstrap 3.3 does not run on Flask 3.
 
-Preferred approach: a small helper registered in `create_app` that provides those Jinja globals and a `bootstrap/wtf.html` equivalent for Bootstrap 3. Keep the Bootstrap 3 class names. Do not move the UI to Bootstrap 5.
+Preferred approach: a small helper registered in `create_app` that provides those Jinja globals and a `bootstrap/wtf.html` equivalent. The CDN pin is Bootstrap 5.3.9. Templates use Bootstrap 5 class names, `data-bs-*` attributes, and `js/bootstrap.bundle.min.js`. Glyphicons are Bootstrap Icons 1.13.2.
 
-If matching `wtf.quick_form` / `wtf.form_errors` takes more code than switching the template imports to Bootstrap-Flask, switch and list the templates edited. No visual redesign either way.
+If matching `wtf.quick_form` / `wtf.form_errors` takes more code than switching the template imports to Bootstrap-Flask, switch and list the templates edited. No visual redesign beyond the Bootstrap 5 class migration.
+
+## DataTables and date-time fields
+
+Summary, workflow, action, billing, and detail pages load vendored DataTables 3.1.8, Buttons 4.1.4, and Select 4.1.1 with Bootstrap 5 styling. The old `static/jquery/DataTables/` tree, including bundled jQuery 1.11.3, is removed. Tests load `static/jquery/jquery-3.8.0.min.js`.
+
+Date-time fields keep the `datetimepicker` class. `datetime_picker.js` initializes Vanilla Calendar Pro 3.4.3 and writes `YYYY-MM-DD HH:MM:SS`. Date-only fields stay on bootstrap-datepicker.
 
 ## PDF libraries
 

@@ -42,7 +42,7 @@ Done when that import check passes. No route review.
 
 LIB-11.
 
-- Restore `bootstrap_find_resource`, `bootstrap_is_hidden_field`, and `bootstrap/wtf.html` for Bootstrap 3, by a shim or by Bootstrap-Flask.
+- Restore `bootstrap_find_resource`, `bootstrap_is_hidden_field`, and `bootstrap/wtf.html` for Bootstrap 5, by a shim or by Bootstrap-Flask.
 - Render the login template far enough to see the form fields. A full browser pass waits for Docker if no local server is up. If a local server is up, open `/login`.
 
 Done when the login template renders without a missing-macro error.

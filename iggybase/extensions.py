@@ -9,14 +9,13 @@ lm.session_protection = 'strong'
 lm.login_view = 'security.login'
 
 
-# Flask-Bootstrap 3 CDN locations. Minified names match that package:
+# Bootstrap 5 CDN locations. Minified names match the files on cdnjs:
 # css/bootstrap.css -> css/bootstrap.min.css, jquery.js -> jquery.min.js.
-# 3.4.1 is the last Bootstrap 3 release. jQuery stays on 3.x, which the
-# Bootstrap 3 scripts and the vendored DataTables 1.10 build load.
-_BOOTSTRAP_VERSION = "3.4.1"
+# js/bootstrap.js is served as the Bootstrap 5 bundle, which includes Popper.
+_BOOTSTRAP_VERSION = "5.3.9"
 _JQUERY_VERSION = "3.8.0"
 _CDN_BASES = {
-    "bootstrap": "//cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/%s/"
+    "bootstrap": "//cdnjs.cloudflare.com/ajax/libs/bootstrap/%s/"
                  % _BOOTSTRAP_VERSION,
     "jquery": "//cdnjs.cloudflare.com/ajax/libs/jquery/%s/" % _JQUERY_VERSION,
     "html5shiv": "//cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/",
@@ -29,10 +28,12 @@ def bootstrap_is_hidden_field(field):
 
 
 def bootstrap_find_resource(filename, cdn, use_minified=None, local=True):
-    """Return the Bootstrap 3 CDN URL for a template resource call."""
+    """Return the Bootstrap 5 CDN URL for a template resource call."""
     config = current_app.config
     if use_minified is None:
         use_minified = config.get("BOOTSTRAP_USE_MINIFIED", True)
+    if cdn == "bootstrap" and filename in ("js/bootstrap.js", "js/bootstrap.min.js"):
+        filename = "js/bootstrap.bundle.js"
     if use_minified:
         stem, ext = filename.rsplit(".", 1)
         filename = "%s.min.%s" % (stem, ext)

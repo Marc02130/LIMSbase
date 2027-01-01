@@ -2,9 +2,9 @@
 {% import "bootstrap/wtf.html" as wtf %}
 {% block styles %}
     {{ super() }}
-    <link href="{{ url_for('static', filename='jquery/DataTables/media/css/jquery.dataTables.min.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='jquery/DataTables/extensions/Select/css/select.dataTables.min.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='jquery/DataTables/extensions/Buttons/css/buttons.dataTables.min.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='datatables/css/dataTables.bootstrap5.min.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='datatables/css/select.bootstrap5.min.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='datatables/css/buttons.bootstrap5.min.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='summary.css') }}" rel="stylesheet">
 {%- endblock styles %}
 {% block title %}Iggybase - {{ table_name.replace( '_',' ' ) }}{% endblock %}
@@ -20,9 +20,15 @@
 {% block scripts %}
     {{ super() }}
     <script type="text/javascript"
-        src="{{ url_for('static', filename='jquery/DataTables/media/js/jquery.dataTables.min.js')}}"></script>
+        src="{{ url_for('static', filename='datatables/js/dataTables.min.js')}}"></script>
     <script type="text/javascript"
-        src="{{ url_for('static', filename='jquery/DataTables/extensions/Select/js/dataTables.select.min.js')}}"></script>
+        src="{{ url_for('static', filename='datatables/js/dataTables.bootstrap5.min.js')}}"></script>
     <script type="text/javascript"
-        src="{{ url_for('static', filename='jquery/DataTables/extensions/Buttons/js/dataTables.buttons.min.js')}}"></script>
+        src="{{ url_for('static', filename='datatables/js/dataTables.select.min.js')}}"></script>
+    <script type="text/javascript"
+        src="{{ url_for('static', filename='datatables/js/select.bootstrap5.min.js')}}"></script>
+    <script type="text/javascript"
+        src="{{ url_for('static', filename='datatables/js/dataTables.buttons.min.js')}}"></script>
+    <script type="text/javascript"
+        src="{{ url_for('static', filename='datatables/js/buttons.bootstrap5.min.js')}}"></script>
 {%- endblock scripts %}

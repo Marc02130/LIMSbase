@@ -1,7 +1,6 @@
 {#
-  Bootstrap 3 form macros kept from Flask-Bootstrap 3.3.7.
-  Copyright (c) 2013 Marc Brinkmann. BSD 3-clause.
-  Class names stay Bootstrap 3. Templates call form_errors and quick_form.
+  Bootstrap 5 form macros. Templates call form_errors and quick_form.
+  Copyright (c) 2013 Marc Brinkmann. BSD 3-clause. Adapted for Bootstrap 5.
 #}
 {% macro form_errors(form, hiddens=True) %}
   {%- if form.errors %}
@@ -18,8 +17,8 @@
 
 {% macro _hz_form_wrap(horizontal_columns, form_type, add_group=False, required=False) %}
 {% if form_type == "horizontal" %}
-  {% if add_group %}<div class="form-group{% if required %} required{% endif %}">{% endif %}
-  <div class="col-{{horizontal_columns[0]}}-offset-{{horizontal_columns[1]}}
+  {% if add_group %}<div class="mb-3 row{% if required %} required{% endif %}">{% endif %}
+  <div class="offset-{{horizontal_columns[0]}}-{{horizontal_columns[1]}}
               col-{{horizontal_columns[0]}}-{{horizontal_columns[2]}}
              ">
 {% endif %}
@@ -41,18 +40,20 @@
 
 {% if field.widget.input_type == 'checkbox' %}
   {% call _hz_form_wrap(horizontal_columns, form_type, True, required=required) %}
-    <div class="checkbox">
-      <label>
-        {{field()|safe}} {{field.label.text|safe}}
+    <div class="form-check">
+      {{field(class="form-check-input")|safe}}
+      <label class="form-check-label">
+        {{field.label.text|safe}}
       </label>
     </div>
   {% endcall %}
 {%- elif field.type == 'RadioField' -%}
   {% call _hz_form_wrap(horizontal_columns, form_type, True, required=required) %}
     {% for item in field -%}
-      <div class="radio">
-        <label>
-          {{item|safe}} {{item.label.text|safe}}
+      <div class="form-check">
+        {{item(class="form-check-input")|safe}}
+        <label class="form-check-label">
+          {{item.label.text|safe}}
         </label>
       </div>
     {% endfor %}
@@ -60,7 +61,7 @@
 {%- elif field.type == 'SubmitField' -%}
   {% set field_kwargs = kwargs %}
   {% call _hz_form_wrap(horizontal_columns, form_type, True, required=required) %}
-    {{field(class='btn btn-%s' % button_map.get(field.name, 'default'),
+    {{field(class='btn btn-%s' % button_map.get(field.name, 'secondary'),
             **field_kwargs)}}
   {% endcall %}
 {%- elif field.type == 'FormField' -%}
@@ -76,18 +77,18 @@
     {%- endfor %}
   </fieldset>
 {% else -%}
-  <div class="form-group {% if field.errors %} has-error{% endif -%}
+  <div class="mb-3 {% if field.errors %} has-error{% endif -%}
                          {%- if field.flags.required %} required{% endif -%}
   ">
       {%- if form_type == "inline" %}
-        {{field.label(class="sr-only")|safe}}
+        {{field.label(class="visually-hidden")|safe}}
         {% if field.type == 'FileField' %}
           {{field(**kwargs)|safe}}
         {% else %}
           {{field(class="form-control", **kwargs)|safe}}
         {% endif %}
       {% elif form_type == "horizontal" %}
-        {{field.label(class="control-label " + (
+        {{field.label(class="col-form-label " + (
           " col-%s-%s" % horizontal_columns[0:2]
         ))|safe}}
         <div class=" col-{{horizontal_columns[0]}}-{{horizontal_columns[2]}}">
@@ -100,16 +101,16 @@
         {%- if field.errors %}
           {%- for error in field.errors %}
             {% call _hz_form_wrap(horizontal_columns, form_type, required=required) %}
-              <p class="help-block">{{error}}</p>
+              <p class="form-text">{{error}}</p>
             {% endcall %}
           {%- endfor %}
         {%- elif field.description -%}
           {% call _hz_form_wrap(horizontal_columns, form_type, required=required) %}
-            <p class="help-block">{{field.description|safe}}</p>
+            <p class="form-text">{{field.description|safe}}</p>
           {% endcall %}
         {%- endif %}
       {%- else -%}
-        {{field.label(class="control-label")|safe}}
+        {{field.label(class="form-label")|safe}}
         {% if field.type == 'FileField' %}
           {{field(**kwargs)|safe}}
         {% else %}
@@ -118,10 +119,10 @@
 
         {%- if field.errors %}
           {%- for error in field.errors %}
-            <p class="help-block">{{error}}</p>
+            <p class="form-text">{{error}}</p>
           {%- endfor %}
         {%- elif field.description -%}
-          <p class="help-block">{{field.description|safe}}</p>
+          <p class="form-text">{{field.description|safe}}</p>
         {%- endif %}
       {%- endif %}
   </div>
@@ -156,8 +157,8 @@
   {%- if method %} method="{{method}}"{% endif %}
   class="form
     {%- if extra_classes %} {{extra_classes}}{% endif -%}
-    {%- if form_type == "horizontal" %} form-horizontal
-    {%- elif form_type == "inline" %} form-inline
+    {%- if form_type == "horizontal" %} row
+    {%- elif form_type == "inline" %} row row-cols-lg-auto g-3 align-items-center
     {%- endif -%}
   "
   {%- if _enctype[0] %} enctype="{{_enctype[0]}}"{% endif -%}

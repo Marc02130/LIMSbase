@@ -3,8 +3,8 @@ var search_input = '';
 var charge_method_percent = false;
 
 $( document ).ready( function () {
-    $('.data-control').tooltip({placement:'bottom'});
-    $('.table-control').tooltip({placement:'bottom'});
+    $.fn.initTooltips('.data-control', 'bottom');
+    $.fn.initTooltips('.table-control', 'bottom');
     // scroll to errors to ensure they are not hidden on scrollable x
     var errors = document.getElementsByClassName('has-error');
     for (var i = 0; i < errors.length; i++) {
@@ -246,7 +246,7 @@ $( document ).ready( function () {
     $.fn.searchClose = function ( ele ) {
         search_open = false;
 
-        $("#search-dialog").modal( "hide" );
+        $.fn.hideBootstrapModal( document.getElementById( 'search-dialog' ) );
         //$('body').removeClass('modal-open');
         //$('.modal-backdrop').remove();
         $("#modal_search_content").html("");
@@ -283,7 +283,7 @@ $( document ).ready( function () {
 
         new_row.find( '.spacer-15' ).remove();
         new_row.find( '.remove-row' ).remove();
-        new_row.prepend('<span data_row_id="' + row_id + '" class="glyphicon glyphicon-minus remove-row"></span>');
+        new_row.prepend('<span data_row_id="' + row_id + '" class="bi bi-dash-circle remove-row"></span>');
 
         new_row.find( "input, select" ).each(
             function() {
@@ -375,6 +375,15 @@ $( document ).ready( function () {
                 } ).appendTo( new_row );
             }
         );
+
+        new_row.find( '.datetimepicker' ).each(
+            function () {
+                this.dataset.vcInit = '';
+            }
+        );
+        if ( window.initDateTimePickers ) {
+            window.initDateTimePickers( new_row[ 0 ] );
+        }
 
         $.fn.addInputEvents()
     }

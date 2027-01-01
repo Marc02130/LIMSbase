@@ -148,7 +148,18 @@ class FormParser():
                         self.instances.set_values(table_name, instance_name, {field_name: False})
                 elif field_data.data_type.name.lower() == 'datetime':
                     try:
-                        datetime_val = datetime.strptime(data, '%Y-%m-%d %H:%M:%S')
+                        datetime_val = None
+                        for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'):
+                            try:
+                                datetime_val = datetime.strptime(data, fmt)
+                                break
+                            except ValueError:
+                                continue
+                        if datetime_val is None:
+                            raise ValueError(
+                                "time data %r does not match format "
+                                "'%%Y-%%m-%%d %%H:%%M:%%S'" % data
+                            )
                         self.instances.set_values(table_name, instance_name, {field_name: datetime_val})
                     except ValueError as e:
                         self.instances.set_values(table_name, instance_name, {field_name: data})

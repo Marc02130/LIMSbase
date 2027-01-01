@@ -38,7 +38,7 @@ class IggybaseLookUpField(StringField):
         if self.readonly:
             kwargs.setdefault('readonly', True)
         else:
-            kwargs.setdefault('data-toggle', "modal")
+            kwargs.setdefault('data-bs-toggle', "modal")
 
         kwargs['data-table-object'] = self.table_object
         kwargs['data-instance-name'] = self.instance_name

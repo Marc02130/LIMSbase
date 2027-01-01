@@ -66,7 +66,9 @@ const table = $('.summary_table').DataTable({
 
 function report() {
   const doc = window.document;
-  const body = doc.querySelector('.dataTables_scrollBody') || doc.querySelector('.summary_table');
+  const body = doc.querySelector('.dt-scroll-body')
+    || doc.querySelector('.dataTables_scrollBody')
+    || doc.querySelector('.summary_table');
   const live = body ? body.querySelectorAll('img, svg, script') : [];
   const anchors = body ? Array.from(body.querySelectorAll('a')).map(function (a) {
     return {text: a.textContent, html: a.outerHTML};

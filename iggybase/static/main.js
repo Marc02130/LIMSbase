@@ -20,9 +20,11 @@ $( document ).ready( function () {
             selected: 'selected'
         }
     });
-    $('.has_tooltip').tooltip({placement:'right'});
+    $.fn.initTooltips('.has_tooltip', 'right');
     $('.datepicker').datepicker({format: 'yyyy-mm-dd', autoclose: true});
-    $('.datetimepicker').datetimepicker({format: 'yyyy-mm-dd hh:ii:ss', autoclose: true});
+    if ( window.initDateTimePickers ) {
+        window.initDateTimePickers( document );
+    }
     /* add a hack to get mac firefox scrollbars to show, no way in pure css */
     //constantly update the scroll position:
     sc=setInterval($.fn.scrollDown,200);
@@ -32,7 +34,7 @@ $( document ).ready( function () {
     });
 
     if (formErrors) {
-        $('#dialog').modal('show');
+        $.fn.showBootstrapModal( document.getElementById( 'dialog' ) );
     }
     $( ".modal-add" ).click(
         function( ) {
@@ -107,6 +109,36 @@ $( document ).ready( function () {
 } );
 
 ( function( $ ) {
+    $.fn.bootstrapModal = function ( el ) {
+        if ( !el || typeof bootstrap === 'undefined' ) {
+            return null;
+        }
+        return bootstrap.Modal.getOrCreateInstance( el );
+    }
+
+    $.fn.showBootstrapModal = function ( el ) {
+        var modal = $.fn.bootstrapModal( el );
+        if ( modal ) {
+            modal.show();
+        }
+    }
+
+    $.fn.hideBootstrapModal = function ( el ) {
+        var modal = $.fn.bootstrapModal( el );
+        if ( modal ) {
+            modal.hide();
+        }
+    }
+
+    $.fn.initTooltips = function ( selector, placement ) {
+        if ( typeof bootstrap === 'undefined' ) {
+            return;
+        }
+        document.querySelectorAll( selector ).forEach( function ( el ) {
+            bootstrap.Tooltip.getOrCreateInstance( el, { placement: placement } );
+        } );
+    }
+
     $.fn.showModalDialog = function ( modal_div, modal_content, url, buttons, callback, close_function ) {
         modal_content.html("");
 
@@ -118,11 +150,24 @@ $( document ).ready( function () {
                 tmpform = resp;
                 tmpform += "<div id='modal_footer' class='modal-footer'>";
 
-                tmpform += "<button type='button' class='btn btn-default close_modal'>Close</button>";
+                tmpform += "<button type='button' class='btn btn-secondary close_modal'>Close</button>";
 
                 tmpform += "</div>";
 
                 $(tmpform).appendTo(modal_content);
+
+                if ( window.initDateTimePickers ) {
+                    window.initDateTimePickers( modal_content[ 0 ] );
+                }
+                modal_content.find( '.datepicker' ).datepicker( { format: 'yyyy-mm-dd', autoclose: true } );
+                modal_content.find( '.select2' ).select2( {
+                    allowClear: true,
+                    placeholder: {
+                        id: '__None',
+                        text: 'Select an option',
+                        selected: 'selected'
+                    }
+                } );
 
                 if ( close_function )
                     $( '.close_modal' ).click( close_function );
@@ -131,7 +176,7 @@ $( document ).ready( function () {
 
                 if ( buttons ) {
                     for (var key in buttons){
-                        $("<button id='"+key+"' type='button' class='btn btn-default'>"+key+"</button>").appendTo( $( '#' + buttons[key]['append_to'] ) );
+                        $("<button id='"+key+"' type='button' class='btn btn-secondary'>"+key+"</button>").appendTo( $( '#' + buttons[key]['append_to'] ) );
                     }
                 }
 
@@ -144,7 +189,7 @@ $( document ).ready( function () {
                     }
                 }
 
-                modal_div.modal( "show" );
+                $.fn.showBootstrapModal( modal_div[ 0 ] );
             }
         } );
     }
@@ -209,7 +254,7 @@ $( document ).ready( function () {
     }
 
     $.fn.modal_close = function () {
-        $("#dialog").modal( "hide" );
+        $.fn.hideBootstrapModal( document.getElementById( 'dialog' ) );
         //$('body').removeClass('modal-open');
         //$('.modal-backdrop').remove();
         $("#modal_dialog_content").html("");

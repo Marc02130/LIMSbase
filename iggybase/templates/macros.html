@@ -1,5 +1,5 @@
 {# http://bear-z.com/python/render-bootstrap-3-forms-with-wtforms-and-jinja/ #}
-{% macro render_form(form, action_url='', action_text='Submit', class_='', btn_class='btn btn-default') -%}
+{% macro render_form(form, action_url='', action_text='Submit', class_='', btn_class='btn btn-secondary') -%}
 
     <form method="POST" action="{{ action_url }}" role="form" class="{{ class_ }}">
         {{ form.hidden_tag() if form.hidden_tag }}
@@ -66,28 +66,30 @@
 
 {% macro render_nav_menu(items, first_level = False) -%}
     {% if first_level%}
-        <ul class="nav navbar-nav nav-tabs">
+        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
     {% else %}
         <ul class="dropdown-menu">
     {% endif %}
     {% if items %}
         {% for item, info in items.items()%}
             {% if 'subs' in info and info['subs'] %}
-            <li class="dropdown">
-                <a id="{{ item }}" class="dropdown-toggle" data-toggle="dropdown"
-                href= "{{ info['url'] }}" class="small">{{ info['title']|title }}
-                <span class="caret"></span></a>
+            <li class="{% if first_level %}nav-item {% endif %}dropdown{% if not first_level %} dropend{% endif %}">
+                <a id="{{ item }}" class="{% if first_level %}nav-link {% else %}dropdown-item {% endif %}dropdown-toggle"
+                data-bs-toggle="dropdown" href="{{ info['url'] }}" role="button"
+                aria-expanded="false">{{ info['title']|title }}</a>
                 {{ render_nav_menu(info['subs'])}}
             {% else %}
-                <li><a id="{{ item }}" href="{{ info['url'] }}"
+                <li{% if first_level %} class="nav-item"{% endif %}><a id="{{ item }}" href="{{ info['url'] }}"
                 {% if not first_level %}
                    {% if info['class'] %}
-                        class="small {{ info['class'] }}"
+                        class="dropdown-item small {{ info['class'] }}"
                    {% else %}
-                        class="small"
+                        class="dropdown-item small"
                    {% endif %}
                 {% elif info['class'] %}
-                    class="{{ info['class'] }}"
+                    class="nav-link {{ info['class'] }}"
+                {% else %}
+                    class="nav-link"
                 {% endif %}
                 {% if 'data' in info %}
                     {% for data_key, data_val in info['data'].items() %}
@@ -376,7 +378,7 @@ Group">
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header">
-                <button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;  </button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 <h4 class="modal-title" id="myModalLabel">New Group</h4>
             </div>
             <div class="modal-body">
@@ -385,7 +387,7 @@ Group">
                 one subject to admin approval.</p>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                 <button type="button" class="btn btn-primary">Save changes</button>
             </div>
         </div>
